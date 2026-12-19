@@ -4,6 +4,12 @@ A Netflix-style Android TV client for Jellyfin.
 
 ## Install on the TV box
 
+Easiest: install the **Downloader** app on the TV and open this address (it never changes):
+
+`https://github.com/lkurtovic/kurtflix/releases/latest/download/Kurtflix.apk`
+
+Or manually:
+
 1. Open the **Releases** page of this repository and download the newest `Kurtflix-0.1.x.apk`.
 2. Copy it to the Android TV box (USB stick, or the *Send Files to TV* app) and open it with a file manager.
    The first time, Android asks to allow installing apps from that file manager. Allow it.

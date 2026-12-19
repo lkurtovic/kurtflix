@@ -27,7 +27,9 @@ jobs:
         run: gradle :app:assembleDebug --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Kurtflix-0.1.${{ github.run_number }}.apk
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Kurtflix-0.1.${{ github.run_number }}.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Kurtflix.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -39,7 +41,9 @@ jobs:
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: Kurtflix 0.1.${{ github.run_number }}
-          files: Kurtflix-0.1.${{ github.run_number }}.apk
+          files: |
+            Kurtflix-0.1.${{ github.run_number }}.apk
+            Kurtflix.apk
           make_latest: true
 
   # Pictures of the main screens with sample data, so the UI can be checked without a TV.
