@@ -116,6 +116,7 @@ object Perf {
 
     /** Small text box in the top-right corner of [activity], refreshed twice a second. */
     fun attachHud(activity: Activity) {
+        if (android.os.Build.FINGERPRINT == "robolectric") return // not in screenshot tests
         if (!running) {
             running = true
             Choreographer.getInstance().postFrameCallback(frameCallback)
