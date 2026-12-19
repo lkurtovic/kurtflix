@@ -117,11 +117,11 @@ class SearchActivity : ComponentActivity() {
         }
         if (iconRes != null) {
             frame.addView(ImageView(this).apply {
-                setImageDrawable(icon(iconRes)); imageTintList = colors; duplicateParentStateEnabled = true
+                setImageDrawable(icon(iconRes)); imageTintList = colors; isDuplicateParentStateEnabled = true
             }, frameLp(dp(20), dp(20), Gravity.CENTER))
         } else if (label != null) {
             frame.addView(text(TextKind.Button, label).apply {
-                setTextColor(colors); duplicateParentStateEnabled = true
+                setTextColor(colors); isDuplicateParentStateEnabled = true
             }, frameLp(WRAP, WRAP, Gravity.CENTER))
         }
         return frame

@@ -87,12 +87,12 @@ class NavRailView(
         profileTexts.orientation = LinearLayout.VERTICAL
         profileTexts.visibility = GONE
         profileTexts.addView(context.text(TextKind.Button, session.userName).apply {
-            setTextColor(focusedColors(Palette.DARK_TEXT, Color.WHITE)); duplicateParentStateEnabled = true
+            setTextColor(focusedColors(Palette.DARK_TEXT, Color.WHITE)); isDuplicateParentStateEnabled = true
         })
         profileTexts.addView(context.text(TextKind.Small, "Switch profiles").apply {
-            setTextColor(focusedColors(0xFF444444.toInt(), Palette.TEXT_DIM)); duplicateParentStateEnabled = true
+            setTextColor(focusedColors(0xFF444444.toInt(), Palette.TEXT_DIM)); isDuplicateParentStateEnabled = true
         })
-        profileTexts.duplicateParentStateEnabled = true
+        profileTexts.isDuplicateParentStateEnabled = true
         profileBox.addView(profileTexts, linearLp(WRAP, WRAP).margins(l = dp(10), r = dp(10)))
         addView(profileBox, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(22), t = dp(22)))
 
@@ -115,12 +115,12 @@ class NavRailView(
             row.addView(ImageView(context).apply {
                 setImageDrawable(context.icon(section.icon))
                 imageTintList = colors
-                duplicateParentStateEnabled = true
+                isDuplicateParentStateEnabled = true
                 tag = "icon"
             }, linearLp(dp(22), dp(22)))
             val label = context.text(TextKind.Button, section.label).apply {
                 setTextColor(colors)
-                duplicateParentStateEnabled = true
+                isDuplicateParentStateEnabled = true
                 visibility = GONE
             }
             labels += label

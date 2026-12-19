@@ -139,11 +139,11 @@ class EpisodesActivity : ComponentActivity() {
                 setOnClickListener { selectSeason(i, immediate = true) }
             }
             row.addView(text(TextKind.Button, season.name).apply {
-                setTextColor(focusedColors(Palette.DARK_TEXT, Color.WHITE)); duplicateParentStateEnabled = true
+                setTextColor(focusedColors(Palette.DARK_TEXT, Color.WHITE)); isDuplicateParentStateEnabled = true
             }, linearLp(0, WRAP, 1f))
             season.childCount?.let {
                 row.addView(text(TextKind.Small, "$it episodes").apply {
-                    setTextColor(focusedColors(0xFF333333.toInt(), Palette.TEXT_DIM)); duplicateParentStateEnabled = true
+                    setTextColor(focusedColors(0xFF333333.toInt(), Palette.TEXT_DIM)); isDuplicateParentStateEnabled = true
                 })
             }
             seasonsColumn.addView(row, linearLp(MATCH, WRAP).margins(b = dp(4)))
@@ -223,7 +223,7 @@ class EpisodesAdapter(private val onClick: (BaseItem) -> Unit) :
         val frame = FrameLayout(c).apply {
             background = ColorDrawable(Palette.SURFACE)
             roundCorners(c.dp(10).toFloat())
-            duplicateParentStateEnabled = true
+            isDuplicateParentStateEnabled = true
             foreground = focusedStates(
                 rounded(Color.TRANSPARENT, c.dp(10).toFloat(), c.dp(3), Color.WHITE),
                 ColorDrawable(Color.TRANSPARENT),
@@ -242,10 +242,10 @@ class EpisodesAdapter(private val onClick: (BaseItem) -> Unit) :
         root.addView(frame, linearLp(c.dp(240), c.dp(135)))
 
         val texts = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        val title = c.text(TextKind.RowTitle).apply { setTextColor(focusedColors(Color.WHITE, Palette.TEXT_DIM)); duplicateParentStateEnabled = true }
-        val overview = c.text(TextKind.Small, maxLines = 3).apply { setTextColor(focusedColors(Color.WHITE, Palette.TEXT_DIM)); duplicateParentStateEnabled = true }
+        val title = c.text(TextKind.RowTitle).apply { setTextColor(focusedColors(Color.WHITE, Palette.TEXT_DIM)); isDuplicateParentStateEnabled = true }
+        val overview = c.text(TextKind.Small, maxLines = 3).apply { setTextColor(focusedColors(Color.WHITE, Palette.TEXT_DIM)); isDuplicateParentStateEnabled = true }
         val length = c.text(TextKind.Small)
-        texts.duplicateParentStateEnabled = true
+        texts.isDuplicateParentStateEnabled = true
         texts.addView(title)
         texts.addView(overview, linearLp(MATCH, WRAP).margins(t = c.dp(4)))
         texts.addView(length, linearLp(WRAP, WRAP).margins(t = c.dp(4)))

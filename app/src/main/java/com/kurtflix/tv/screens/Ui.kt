@@ -145,12 +145,12 @@ fun Context.pillButton(label: String, iconRes: Int? = null, onClick: () -> Unit)
             addView(ImageView(context).apply {
                 setImageDrawable(context.icon(iconRes))
                 imageTintList = colors
-                duplicateParentStateEnabled = true
+                isDuplicateParentStateEnabled = true
             }, linearLp(dp(20), dp(20)).margins(r = dp(8)))
         }
         addView(text(TextKind.Button, label).apply {
             setTextColor(colors)
-            duplicateParentStateEnabled = true
+            isDuplicateParentStateEnabled = true
             tag = "label"
         })
         setOnClickListener { onClick() }
@@ -170,12 +170,12 @@ fun Context.listButton(label: String, iconRes: Int, onClick: () -> Unit): Linear
         addView(ImageView(context).apply {
             setImageDrawable(context.icon(iconRes))
             imageTintList = colors
-            duplicateParentStateEnabled = true
+            isDuplicateParentStateEnabled = true
             tag = "icon"
         }, linearLp(dp(20), dp(20)).margins(r = dp(12)))
         addView(text(TextKind.Button, label).apply {
             setTextColor(colors)
-            duplicateParentStateEnabled = true
+            isDuplicateParentStateEnabled = true
             tag = "label"
         })
         setOnClickListener { onClick() }
