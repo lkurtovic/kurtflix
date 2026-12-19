@@ -37,6 +37,8 @@ class ScreenshotTest {
     @Before
     fun setUp() {
         val app = KurtflixApp.instance
+        // A TV has no touchscreen: leave "touch mode" so views can take remote focus.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         app.sessions.activate(Session("http://demo.local", "user1", "Luka", "token"))
         app.library = FakeLibrary
         Coil.setImageLoader(
