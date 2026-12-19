@@ -1,6 +1,5 @@
 package com.kurtflix.tv.screens
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -9,7 +8,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -85,8 +83,6 @@ class CardView(context: Context) : FrameLayout(context) {
     private val progressTrack = View(context).apply { setBackgroundColor(0x66FFFFFF) }
     private val progressFill = View(context).apply { setBackgroundColor(Palette.ACCENT) }
 
-    private var widthAnim: ValueAnimator? = null
-
     init {
         isFocusable = true
         isClickable = true
@@ -124,7 +120,6 @@ class CardView(context: Context) : FrameLayout(context) {
 
     fun bind(item: BaseItem, showProgress: Boolean) {
         // Back to the resting state (views get reused for other titles).
-        widthAnim?.cancel()
         layoutParams = (layoutParams ?: RecyclerView.LayoutParams(0, 0)).apply { width = dp(CardSize.POSTER) }
         wide.alpha = 0f
         wide.visibility = INVISIBLE
@@ -183,25 +178,12 @@ class CardView(context: Context) : FrameLayout(context) {
         }
     }
 
+    /** No grow/shrink animation, like Netflix: the focused card is simply wide. */
     fun setFocusedLook(focused: Boolean) {
-        val target = dp(if (focused) CardSize.WIDE else CardSize.POSTER)
-        val start = layoutParams.width
-        widthAnim?.cancel()
-        widthAnim = ValueAnimator.ofInt(start, target).apply {
-            duration = 170
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                layoutParams.width = it.animatedValue as Int
-                requestLayout()
-            }
-            start()
-        }
-        if (focused) {
-            wide.visibility = VISIBLE
-            wide.animate().alpha(1f).setDuration(120).start()
-        } else {
-            wide.animate().alpha(0f).setDuration(90).withEndAction { wide.visibility = INVISIBLE }.start()
-        }
+        layoutParams.width = dp(if (focused) CardSize.WIDE else CardSize.POSTER)
+        wide.alpha = 1f
+        wide.visibility = if (focused) VISIBLE else INVISIBLE
+        requestLayout()
     }
 }
 

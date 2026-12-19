@@ -154,7 +154,7 @@ fun Context.pillButton(label: String, iconRes: Int? = null, onClick: () -> Unit)
             tag = "label"
         })
         setOnClickListener { onClick() }
-        scaleOnFocus()
+
     }
 
 /** Plain list button (icon + label) that becomes a white pill when focused. */

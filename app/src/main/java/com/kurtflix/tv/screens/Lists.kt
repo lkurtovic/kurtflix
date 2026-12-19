@@ -3,7 +3,6 @@ package com.kurtflix.tv.screens
 import android.content.Context
 import android.graphics.Rect
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -18,9 +17,12 @@ class PinLayoutManager(
     private val startOffsetPx: Int = 0,
 ) : LinearLayoutManager(context, orientation, false) {
 
-    private val interpolator = DecelerateInterpolator(1.6f)
-    var animate = true
-
+    /**
+     * Netflix doesn't animate: the focused item simply *is* at the start.
+     * Instead of scrolling by a distance measured now (wrong as soon as the
+     * previous card shrinks), ask for "this item at the start" and let the
+     * next layout pass place it exactly, together with the new card widths.
+     */
     override fun requestChildRectangleOnScreen(
         parent: RecyclerView,
         child: View,
@@ -28,18 +30,10 @@ class PinLayoutManager(
         immediate: Boolean,
         focusedChildVisible: Boolean,
     ): Boolean {
-        val dx: Int
-        val dy: Int
-        if (orientation == HORIZONTAL) {
-            dx = getDecoratedLeft(child) - paddingLeft - startOffsetPx
-            dy = 0
-        } else {
-            dx = 0
-            dy = getDecoratedTop(child) - paddingTop - startOffsetPx
-        }
-        if (dx == 0 && dy == 0) return false
-        if (immediate || !animate) parent.scrollBy(dx, dy)
-        else parent.smoothScrollBy(dx, dy, interpolator, 220)
+        val position = getPosition(child)
+        val offset = if (orientation == HORIZONTAL) getDecoratedLeft(child) - paddingLeft else getDecoratedTop(child) - paddingTop
+        if (offset == startOffsetPx) return false
+        scrollToPositionWithOffset(position, startOffsetPx)
         return true
     }
 
