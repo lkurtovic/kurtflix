@@ -45,7 +45,17 @@ class BrowseActivity : ComponentActivity() {
         val session = app.sessions.current.value ?: return goToProfiles()
 
         val root = FrameLayout(this).apply { setBackgroundColor(Palette.BG) }
-        val content = FrameLayout(this)
+        // Pressing Left only moves along the same row; from the first item of a row
+        // (or the billboard's Play) it opens the menu instead of jumping to another row.
+        val content = object : FrameLayout(this) {
+            override fun focusSearch(focused: View?, direction: Int): View? {
+                val next = super.focusSearch(focused, direction)
+                if (direction != View.FOCUS_LEFT || focused == null || !::rail.isInitialized) return next
+                if (next != null && isInRail(next)) return next
+                if (next == null || !sameRow(focused, next)) return rail.entryView() ?: next
+                return next
+            }
+        }
         adapter = PageAdapter(contentStartPx = 0, onOpen = ::open, onPlay = ::play)
         page = pageList(adapter, topPaddingPx = dp(22))
         content.addView(page, frameLp(MATCH, MATCH))
@@ -83,6 +93,18 @@ class BrowseActivity : ComponentActivity() {
     }
 
     // ---------------------------------------------------------------- navigation
+
+    private fun isInRail(v: View): Boolean {
+        var p: Any? = v
+        while (p is View) { if (p === rail) return true; p = p.parent }
+        return false
+    }
+
+    private fun sameRow(a: View, b: View): Boolean {
+        val ra = android.graphics.Rect().also { a.getGlobalVisibleRect(it) }
+        val rb = android.graphics.Rect().also { b.getGlobalVisibleRect(it) }
+        return rb.bottom > ra.top && rb.top < ra.bottom
+    }
 
     private fun open(item: BaseItem) {
         val id = if (item.isEpisode) item.seriesId ?: item.id else item.id

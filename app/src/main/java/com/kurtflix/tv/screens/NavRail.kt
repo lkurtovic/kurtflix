@@ -140,6 +140,9 @@ class NavRailView(
         refreshSelection()
     }
 
+    /** The menu item focus should land on when entering the menu. */
+    fun entryView(): View? = items[selected]
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
