@@ -61,6 +61,15 @@ jobs:
       - name: Render screens
         run: gradle :app:testDebugUnitTest --tests 'com.kurtflix.tv.ScreenshotTest' --stacktrace
 
+      - name: Publish to the 'screenshots' branch
+        run: |
+          cd app/build/screenshots
+          git init -q
+          git checkout -q -b screenshots
+          git add *.png
+          git -c user.name="Kurtflix CI" -c user.email="ci@kurtflix.local" commit -qm "Screenshots for ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" screenshots
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
