@@ -90,11 +90,11 @@ class SearchViewModel : ViewModel() {
             else -> "Your Search Recommendations"
         }
 
-    fun type(c: String) = setQuery(query + c)
-    fun backspace() = setQuery(query.dropLast(1))
-    fun clear() = setQuery("")
+    fun type(c: String) = updateQuery(query + c)
+    fun backspace() = updateQuery(query.dropLast(1))
+    fun clear() = updateQuery("")
 
-    private fun setQuery(q: String) {
+    private fun updateQuery(q: String) {
         query = q
         genre = null
         job?.cancel()
