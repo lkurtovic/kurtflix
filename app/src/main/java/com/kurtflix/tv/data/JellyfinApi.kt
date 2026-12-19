@@ -37,7 +37,7 @@ class JellyfinApi(private val store: SessionStore) {
     private val session get() = store.current.value
 
     /** Fields we ask for in lists (kept light) and on the details page (everything). */
-    private val listFields = "Overview,Genres,ChildCount,DateCreated,MediaStreams"
+    private val listFields = "Overview,Genres,ChildCount,DateCreated"
     private val detailFields = "Overview,Genres,ChildCount,DateCreated,People,Taglines,Studios,MediaSources,MediaStreams"
 
     // ---------------------------------------------------------------- plumbing

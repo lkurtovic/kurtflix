@@ -1,12 +1,7 @@
 package com.kurtflix.tv.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,17 +12,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +37,11 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.kurtflix.tv.data.BaseItem
 import com.kurtflix.tv.data.Format
 import com.kurtflix.tv.data.Images
@@ -61,6 +63,10 @@ data class MediaRowData(
 /**
  * A card that is an upright poster normally and widens to a 16:9 picture
  * with the title logo when it gets focus (the Netflix 2025+ TV effect).
+ *
+ * The wide picture is laid out at its final size from the start and the card
+ * just reveals it while widening, so the image is decoded once, sharp, and
+ * nothing is re-measured during the animation.
  */
 @Composable
 fun MediaCard(
@@ -73,10 +79,15 @@ fun MediaCard(
     var focused by remember { mutableStateOf(false) }
     val width by animateDpAsState(
         targetValue = if (focused) WideWidth else PosterWidth,
-        animationSpec = tween(260),
+        animationSpec = tween(180),
         label = "cardWidth",
     )
     val shape = RoundedCornerShape(10.dp)
+    val posterUrl = remember(item.id) { Images.poster(item) }
+    val wideUrl = remember(item.id) { Images.landscape(item, 700) }
+    val logoUrl = remember(item.id) { Images.logo(item, 500) }
+    val isNew = remember(item.id) { Format.isRecentlyAdded(item) }
+    val rating = remember(item.id) { Format.rating(item.communityRating) }
 
     Box(
         modifier
@@ -92,44 +103,57 @@ fun MediaCard(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         if (focused) {
-            // Wide picture + logo + badges
-            CoverImage(Images.landscape(item), Modifier.fillMaxSize())
             Box(
                 Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xCC000000)))
-            )
-            Row(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 10.dp, bottom = if (showProgress) 14.dp else 10.dp),
-                verticalAlignment = Alignment.Bottom,
+                    .fillMaxHeight()
+                    .wrapContentWidth(Alignment.Start, unbounded = true)
+                    .width(WideWidth)
             ) {
-                LogoOrTitle(
-                    logoUrl = Images.logo(item, 500),
-                    title = item.seriesName ?: item.name,
-                    maxWidth = 150.dp,
-                    maxHeight = 56.dp,
-                    textStyle = KType.RowTitle,
-                    modifier = Modifier.weight(1f, fill = false),
+                CoverImage(wideUrl, Modifier.fillMaxSize())
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xCC000000)))
                 )
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item.episodeLabel?.let { Badge(it) }
-                    if (Format.isRecentlyAdded(item) && !showProgress) Badge("New", accent = true)
-                    Format.rating(item.communityRating)?.let { Badge("★ $it") }
+                Row(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 10.dp, bottom = if (showProgress) 14.dp else 10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    LogoOrTitle(
+                        logoUrl = logoUrl,
+                        title = item.seriesName ?: item.name,
+                        maxWidth = 150.dp,
+                        maxHeight = 56.dp,
+                        textStyle = KType.RowTitle,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item.episodeLabel?.let { Badge(it) }
+                        if (isNew && !showProgress) Badge("New", accent = true)
+                        rating?.let { Badge("★ $it") }
+                    }
                 }
             }
         } else {
-            CoverImage(Images.poster(item), Modifier.fillMaxSize())
-            if (Images.poster(item) == null) {
-                KText(
-                    item.seriesName ?: item.name,
-                    KType.Meta,
-                    Modifier.align(Alignment.Center).padding(8.dp),
-                    maxLines = 3,
-                )
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .wrapContentWidth(Alignment.Start, unbounded = true)
+                    .width(PosterWidth)
+            ) {
+                CoverImage(posterUrl, Modifier.fillMaxSize())
+                if (posterUrl == null) {
+                    KText(
+                        item.seriesName ?: item.name,
+                        KType.Meta,
+                        Modifier.align(Alignment.Center).padding(8.dp),
+                        maxLines = 3,
+                    )
+                }
             }
         }
         if (showProgress && item.progress > 0f) {
@@ -137,6 +161,9 @@ fun MediaCard(
         }
     }
 }
+
+/** Height reserved under a focused row for its details, so nothing jumps around. */
+private val InfoHeight = 84.dp
 
 /**
  * Row title + horizontally scrolling cards. When the row has focus,
@@ -153,6 +180,24 @@ fun MediaRow(
     var rowFocused by remember { mutableStateOf(false) }
     var focusedItem by remember { mutableStateOf<BaseItem?>(null) }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+
+    // Fetch the wide pictures and logos in the background, so a card shows its
+    // picture instantly when it gets focus instead of flashing grey first.
+    LaunchedEffect(row.items) {
+        val loader = context.imageLoader
+        row.items.take(14).forEach { item ->
+            listOfNotNull(Images.landscape(item, 700), Images.logo(item, 500)).forEach { url ->
+                loader.enqueue(
+                    ImageRequest.Builder(context)
+                        .data(url)
+                        .size(64, 36)
+                        .memoryCachePolicy(CachePolicy.DISABLED)
+                        .build()
+                )
+            }
+        }
+    }
 
     Column(
         modifier.onFocusChanged {
@@ -181,26 +226,25 @@ fun MediaRow(
                 }
             }
         }
-        AnimatedVisibility(
-            visible = rowFocused && focusedItem != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            val item = focusedItem
-            if (item != null) {
-                Column(Modifier.padding(start = startPadding, top = 14.dp).widthIn(max = 560.dp)) {
-                    if (row.continueWatching) {
-                        KText(
-                            if (item.isEpisode) "${item.seriesName} · ${item.episodeLabel ?: ""} ${item.name}" else item.name,
-                            KType.Body,
-                            maxLines = 1,
-                        )
-                        Format.timeLeft(item)?.let { KText(it, KType.Meta, Modifier.padding(top = 4.dp)) }
-                    } else {
-                        MetaLine(Format.metaLine(item))
-                        item.overview?.let {
-                            KText(it, KType.Body, Modifier.padding(top = 6.dp), maxLines = 3)
-                        }
+        val item = focusedItem
+        if (rowFocused && item != null) {
+            Column(
+                Modifier
+                    .padding(start = startPadding, top = 14.dp)
+                    .height(InfoHeight)
+                    .widthIn(max = 560.dp)
+            ) {
+                if (row.continueWatching) {
+                    KText(
+                        if (item.isEpisode) "${item.seriesName} · ${item.episodeLabel ?: ""} ${item.name}" else item.name,
+                        KType.Body,
+                        maxLines = 1,
+                    )
+                    Format.timeLeft(item)?.let { KText(it, KType.Meta, Modifier.padding(top = 4.dp)) }
+                } else {
+                    MetaLine(Format.metaLine(item))
+                    item.overview?.let {
+                        KText(it, KType.Body, Modifier.padding(top = 6.dp), maxLines = 2)
                     }
                 }
             }

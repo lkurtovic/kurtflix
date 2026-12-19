@@ -34,8 +34,44 @@ class BrowseViewModel(private val section: Section) : ViewModel() {
 
     init { load() }
 
+    /**
+     * Coming back from the player: only the rows that change when you watch something
+     * are reloaded, so the screen doesn't reshuffle under you.
+     */
     fun refreshIfStale() {
-        if (System.currentTimeMillis() - lastLoad > 5_000) load(keepHero = true)
+        if (rows.isEmpty() || System.currentTimeMillis() - lastLoad < 5_000) return
+        lastLoad = System.currentTimeMillis()
+        viewModelScope.launch {
+            val fresh = mutableMapOf<String, List<BaseItem>>()
+            runCatching {
+                when (section) {
+                    Section.Home -> {
+                        fresh["Continue Watching"] = api.resume()
+                        fresh["Next Up"] = api.nextUp()
+                        fresh["My List"] = api.favorites()
+                    }
+                    Section.Shows -> fresh["My List"] = api.favorites("Series")
+                    Section.Movies -> fresh["My List"] = api.favorites("Movie")
+                    Section.MyList -> {
+                        fresh["Movies"] = api.favorites("Movie")
+                        fresh["Shows"] = api.favorites("Series")
+                    }
+                    Section.Search -> {}
+                }
+            }
+            if (fresh.isEmpty()) return@launch
+            val updated = rows.map { r -> fresh[r.title]?.let { r.copy(items = it) } ?: r }.toMutableList()
+            // A row that was empty before (e.g. nothing to continue) appears at the top.
+            if (section == Section.Home) {
+                listOf("Next Up", "Continue Watching").forEach { t ->
+                    val items = fresh[t].orEmpty()
+                    if (items.isNotEmpty() && updated.none { it.title == t }) {
+                        updated.add(0, MediaRowData(t, items, continueWatching = true))
+                    }
+                }
+            }
+            rows = updated.filter { it.items.isNotEmpty() }
+        }
     }
 
     fun load(keepHero: Boolean = false) {
@@ -49,7 +85,9 @@ class BrowseViewModel(private val section: Section) : ViewModel() {
                     else -> "Movie,Series"
                 }
                 if (!keepHero || hero == null) {
-                    hero = api.random(types, limit = 10, hasBackdrop = true).firstOrNull()
+                    // Rows are fetched light; the billboard gets the full details (for 4K/HDR/Atmos badges).
+                    val pick = api.random(types, limit = 10, hasBackdrop = true).firstOrNull()
+                    hero = pick?.let { runCatching { api.item(it.id) }.getOrDefault(it) }
                 }
                 rows = buildRows(types)
             } catch (e: Exception) {

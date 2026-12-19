@@ -42,7 +42,7 @@ fun Modifier.rememberFocus(requester: FocusRequester = remember { FocusRequester
  * left edge of the row instead of the list scrolling only as little as needed.
  */
 private object PinToStartSpec : BringIntoViewSpec {
-    override val scrollAnimationSpec: AnimationSpec<Float> = tween(durationMillis = 260)
+    override val scrollAnimationSpec: AnimationSpec<Float> = tween(durationMillis = 180)
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset
 }
 
