@@ -77,6 +77,7 @@ class SearchActivity : ComponentActivity() {
         }, linearLp(MATCH, MATCH))
         root.addView(right, linearLp(0, MATCH, 1f).margins(l = dp(30)))
         setContentView(root)
+        Perf.attachHud(this)
 
         lifecycleScope.launch {
             val genres = runCatching { library.genres("Movie,Series") }.getOrDefault(emptyList())
@@ -166,6 +167,12 @@ class SearchActivity : ComponentActivity() {
             results.submitList(runCatching { library.byGenre(g, "Movie,Series", 60) }.getOrDefault(emptyList()))
         }
     }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) Perf.keyPressed()
+        return super.dispatchKeyEvent(event)
+    }
+
 }
 
 /** Grid of upright posters (search results). */

@@ -39,6 +39,7 @@ class KurtflixApp : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .crossfade(200)
+            .eventListener(com.kurtflix.tv.screens.Perf.imageListener)
             // OkHttp allows only 5 parallel requests per server by default; posters queue up behind each other.
             .okHttpClient {
                 okhttp3.OkHttpClient.Builder()

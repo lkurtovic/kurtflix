@@ -66,6 +66,7 @@ class BrowseActivity : ComponentActivity() {
         rail = NavRailView(this, session, onSelect = ::selectSection, onProfile = ::switchProfile)
         root.addView(rail, frameLp(dp(RAIL_COLLAPSED_DP), MATCH, Gravity.START))
         setContentView(root)
+        Perf.attachHud(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -269,4 +270,9 @@ class BrowseActivity : ComponentActivity() {
             cache[s] = adapter.items
         }
     }
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) Perf.keyPressed()
+        return super.dispatchKeyEvent(event)
+    }
+
 }

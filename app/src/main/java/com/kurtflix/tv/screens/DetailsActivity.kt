@@ -73,6 +73,7 @@ class DetailsActivity : ComponentActivity() {
         status = centerMessage("Loading…")
         root.addView(status, frameLp(MATCH, MATCH))
         setContentView(root)
+        Perf.attachHud(this)
 
         load(focus = true)
     }
@@ -217,6 +218,11 @@ class DetailsActivity : ComponentActivity() {
     private fun open(other: BaseItem) {
         val id = if (other.isEpisode) other.seriesId ?: other.id else other.id
         startActivity(Companion.intent(this, id))
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) Perf.keyPressed()
+        return super.dispatchKeyEvent(event)
     }
 
     companion object {

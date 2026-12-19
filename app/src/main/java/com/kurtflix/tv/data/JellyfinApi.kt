@@ -68,7 +68,9 @@ class JellyfinApi(private val store: SessionStore) : Library {
             .header("Accept", "application/json")
             .method(method, reqBody)
             .build()
+        val started = android.os.SystemClock.elapsedRealtime()
         http.newCall(request).execute().use { resp ->
+            com.kurtflix.tv.screens.Perf.api(android.os.SystemClock.elapsedRealtime() - started)
             val text = resp.body?.string().orEmpty()
             if (resp.code == 401 && token != null && token == session?.token) {
                 // The server no longer accepts this profile's token: back to "Who's watching?".

@@ -94,6 +94,7 @@ class EpisodesActivity : ComponentActivity() {
         right.addView(episodesList, linearLp(MATCH, MATCH))
         root.addView(right, linearLp(0, MATCH, 1f))
         setContentView(root)
+        Perf.attachHud(this)
 
         lifecycleScope.launch {
             try {
@@ -182,6 +183,11 @@ class EpisodesActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) Perf.keyPressed()
+        return super.dispatchKeyEvent(event)
     }
 
     companion object {
