@@ -193,13 +193,15 @@ fun CoverImage(
     url: String?,
     modifier: Modifier = Modifier,
     alignment: Alignment = Alignment.Center,
-    crossfade: Boolean = true,
+    crossfade: Boolean? = null, // null = the app's default (a short fade)
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(modifier.background(K.Surface)) {
         if (url != null) {
             val request = remember(url, crossfade) {
-                coil.request.ImageRequest.Builder(context).data(url).crossfade(crossfade).build()
+                coil.request.ImageRequest.Builder(context).data(url)
+                    .apply { if (crossfade != null) crossfade(crossfade) }
+                    .build()
             }
             AsyncImage(
                 model = request,
