@@ -65,6 +65,20 @@ class ScreenshotTest {
 
     // ------------------------------------------------------------ helpers
 
+    /** Show [content] and give the window and the Compose view keyboard focus, like a real TV does. */
+    private fun show(content: @Composable () -> Unit) {
+        rule.setContent(content)
+        rule.runOnUiThread {
+            val decor = rule.activity.window.decorView
+            decor.dispatchWindowFocusChanged(true)
+            val root = rule.activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
+            val composeView = (root as? android.view.ViewGroup)?.getChildAt(0) ?: root
+            composeView.isFocusableInTouchMode = true
+            composeView.requestFocus()
+        }
+        settle()
+    }
+
     private fun settle() {
         repeat(8) {
             rule.mainClock.advanceTimeBy(200)
@@ -121,7 +135,7 @@ class ScreenshotTest {
 
     @Test
     fun home() {
-        rule.setContent { Home() }
+        show { Home() }
         snap("01-home")
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         snap("02-continue-watching")
@@ -134,7 +148,7 @@ class ScreenshotTest {
 
     @Test
     fun menu() {
-        rule.setContent { Home() }
+        show { Home() }
         settle()
         press(KeyEvent.KEYCODE_DPAD_LEFT)
         snap("05-menu-open")
@@ -142,7 +156,7 @@ class ScreenshotTest {
 
     @Test
     fun detailsMovie() {
-        rule.setContent {
+        show {
             DetailsContent(
                 item = FakeData.ninthSignal,
                 nextEpisode = null,
@@ -159,7 +173,7 @@ class ScreenshotTest {
 
     @Test
     fun detailsSeries() {
-        rule.setContent {
+        show {
             DetailsContent(
                 item = FakeData.lanternBay,
                 nextEpisode = FakeData.lanternEpisodes[2],
@@ -176,7 +190,7 @@ class ScreenshotTest {
 
     @Test
     fun episodes() {
-        rule.setContent {
+        show {
             EpisodesContent(
                 series = FakeData.lanternBay,
                 seasons = FakeData.lanternSeasons,
@@ -191,7 +205,7 @@ class ScreenshotTest {
 
     @Test
     fun search() {
-        rule.setContent {
+        show {
             Box(Modifier.fillMaxSize().background(K.Background)) {
                 Box(Modifier.fillMaxSize().padding(start = RailCollapsedWidth + 12.dp)) {
                     SearchContent(
