@@ -17,14 +17,14 @@ object Images {
     }
 
     /** Upright poster. Episodes use their series' poster. */
-    fun poster(item: BaseItem, width: Int = 400): String? =
+    fun poster(item: BaseItem, width: Int = 320): String? =
         if (item.isEpisode && item.seriesPrimaryImageTag != null)
             build(item.seriesId, "Primary", item.seriesPrimaryImageTag, width)
         else build(item.id, "Primary", item.imageTags["Primary"], width)
             ?: build(item.seriesId, "Primary", item.seriesPrimaryImageTag, width)
 
     /** Wide 16:9 picture for focused cards. Episodes use their own still. */
-    fun landscape(item: BaseItem, width: Int = 900): String? {
+    fun landscape(item: BaseItem, width: Int = 820): String? {
         if (item.isEpisode) {
             build(item.id, "Primary", item.imageTags["Primary"], width)?.let { return it }
         }
@@ -35,12 +35,12 @@ object Images {
     }
 
     /** Full-screen background. */
-    fun backdrop(item: BaseItem, width: Int = 1920): String? =
+    fun backdrop(item: BaseItem, width: Int = 1280): String? =
         build(item.id, "Backdrop", item.backdropImageTags.firstOrNull(), width, 0)
             ?: build(item.parentBackdropItemId, "Backdrop", item.parentBackdropImageTags.firstOrNull(), width, 0)
 
     /** Title artwork (the stylised name of the film), if the library has it. */
-    fun logo(item: BaseItem, width: Int = 800): String? =
+    fun logo(item: BaseItem, width: Int = 500): String? =
         build(item.id, "Logo", item.imageTags["Logo"], width)
             ?: build(item.parentLogoItemId, "Logo", item.parentLogoImageTag, width)
 

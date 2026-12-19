@@ -40,12 +40,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import coil.imageLoader
-import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.kurtflix.tv.data.BaseItem
 import com.kurtflix.tv.data.Format
@@ -54,9 +55,48 @@ import com.kurtflix.tv.ui.theme.K
 import com.kurtflix.tv.ui.theme.KText
 import com.kurtflix.tv.ui.theme.KType
 
-val CardHeight = 180.dp
-val PosterWidth = 120.dp
-val WideWidth = 320.dp
+// Netflix-sized: the focused card takes almost half the screen width.
+val CardHeight = 230.dp
+val PosterWidth = 153.dp
+val WideWidth = 409.dp
+
+/**
+ * Image requests with a fixed pixel size. Because the size is fixed, a picture
+ * fetched in advance lands in the memory cache under exactly the key the card
+ * asks for later, so it shows in the same frame the card gets focus.
+ */
+object CardImages {
+    private fun px(context: android.content.Context, dp: androidx.compose.ui.unit.Dp) =
+        (dp.value * context.resources.displayMetrics.density).toInt()
+
+    fun poster(context: android.content.Context, url: String) = ImageRequest.Builder(context)
+        .data(url)
+        .size(px(context, PosterWidth), px(context, CardHeight))
+        .crossfade(false)
+        .build()
+
+    fun wide(context: android.content.Context, url: String) = ImageRequest.Builder(context)
+        .data(url)
+        .size(px(context, WideWidth), px(context, CardHeight))
+        .bitmapConfig(android.graphics.Bitmap.Config.RGB_565) // half the memory, invisible for photos
+        .crossfade(false)
+        .build()
+
+    fun logo(context: android.content.Context, url: String) = ImageRequest.Builder(context)
+        .data(url)
+        .size(px(context, 190.dp), px(context, 70.dp))
+        .crossfade(false)
+        .build()
+
+    /** Warm the memory cache for these cards' focused look. */
+    fun prefetch(context: android.content.Context, items: List<BaseItem>) {
+        val loader = context.imageLoader
+        items.forEach { item ->
+            Images.landscape(item)?.let { loader.enqueue(wide(context, it)) }
+            Images.logo(item)?.let { loader.enqueue(logo(context, it)) }
+        }
+    }
+}
 
 /** One row on a home screen. */
 @androidx.compose.runtime.Immutable
@@ -70,11 +110,9 @@ data class MediaRowData(
  * A card that is an upright poster normally and widens to a 16:9 picture
  * with the title logo when it gets focus (the Netflix 2025+ TV effect).
  *
- * Speed tricks:
- *  - both pictures are always loaded; focus only fades the wide one in,
- *    so it appears instantly instead of being decoded on focus;
- *  - the width animation is applied during layout, so the card is not
- *    recomposed on every animation frame.
+ * Only the poster is built for unfocused cards (cheap); the wide picture and
+ * logo were fetched in advance into memory, so they appear the moment the card
+ * is focused. The width animation runs in the layout phase (no recomposition).
  */
 @Composable
 fun MediaCard(
@@ -84,6 +122,7 @@ fun MediaCard(
     showProgress: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var focused by remember { mutableStateOf(false) }
     val widthAnim = animateDpAsState(
         targetValue = if (focused) WideWidth else PosterWidth,
@@ -96,9 +135,10 @@ fun MediaCard(
         label = "wideAlpha",
     )
     val shape = RoundedCornerShape(10.dp)
-    val posterUrl = remember(item.id) { Images.poster(item) }
-    val wideUrl = remember(item.id) { Images.landscape(item, 700) }
-    val logoUrl = remember(item.id) { Images.logo(item, 500) }
+    val posterReq = remember(item.id) { Images.poster(item)?.let { CardImages.poster(context, it) } }
+    val wideReq = remember(item.id) { Images.landscape(item)?.let { CardImages.wide(context, it) } }
+    val logoUrl = remember(item.id) { Images.logo(item) }
+    val logoReq = remember(item.id) { logoUrl?.let { CardImages.logo(context, it) } }
     val isNew = remember(item.id) { Format.isRecentlyAdded(item) }
     val rating = remember(item.id) { Format.rating(item.communityRating) }
 
@@ -116,18 +156,20 @@ fun MediaCard(
                 if (it.isFocused) onFocused()
             }
             .clip(shape)
+            .background(K.Surface)
             .border(if (focused) 3.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
-        // Upright poster
+        // Upright poster (always)
         Box(
             Modifier
                 .fillMaxHeight()
                 .wrapContentWidth(Alignment.Start, unbounded = true)
                 .width(PosterWidth)
         ) {
-            CoverImage(posterUrl, Modifier.fillMaxSize(), crossfade = false)
-            if (posterUrl == null) {
+            if (posterReq != null) {
+                AsyncImage(posterReq, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
                 KText(
                     item.seriesName ?: item.name,
                     KType.Meta,
@@ -137,40 +179,45 @@ fun MediaCard(
             }
         }
 
-        // Wide picture, already loaded, faded in on focus
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .wrapContentWidth(Alignment.Start, unbounded = true)
-                .width(WideWidth)
-                .graphicsLayer { alpha = wideAlpha.value }
-        ) {
-            CoverImage(wideUrl, Modifier.fillMaxSize(), crossfade = false)
+        // Wide picture + logo, only while focused
+        if (focused) {
             Box(
                 Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xCC000000)))
-            )
-            Row(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 10.dp, bottom = if (showProgress) 14.dp else 10.dp),
-                verticalAlignment = Alignment.Bottom,
+                    .fillMaxHeight()
+                    .wrapContentWidth(Alignment.Start, unbounded = true)
+                    .width(WideWidth)
+                    .graphicsLayer { alpha = wideAlpha.value }
             ) {
-                LogoOrTitle(
-                    logoUrl = logoUrl,
-                    title = item.seriesName ?: item.name,
-                    maxWidth = 150.dp,
-                    maxHeight = 56.dp,
-                    textStyle = KType.RowTitle,
-                    modifier = Modifier.weight(1f, fill = false),
+                if (wideReq != null) {
+                    AsyncImage(wideReq, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xCC000000)))
                 )
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item.episodeLabel?.let { Badge(it) }
-                    if (isNew && !showProgress) Badge("New", accent = true)
-                    rating?.let { Badge("★ $it") }
+                Row(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 12.dp, bottom = if (showProgress) 16.dp else 12.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    LogoOrTitle(
+                        logoUrl = logoUrl,
+                        request = logoReq,
+                        title = item.seriesName ?: item.name,
+                        maxWidth = 190.dp,
+                        maxHeight = 70.dp,
+                        textStyle = KType.RowTitle,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item.episodeLabel?.let { Badge(it) }
+                        if (isNew && !showProgress) Badge("New", accent = true)
+                        rating?.let { Badge("★ $it") }
+                    }
                 }
             }
         }
@@ -201,21 +248,8 @@ fun MediaRow(
     val listState = rememberLazyListState()
     val context = LocalContext.current
 
-    // Fetch wide pictures and logos of cards further along the row in the background.
-    LaunchedEffect(row.items) {
-        val loader = context.imageLoader
-        row.items.take(14).forEach { item ->
-            listOfNotNull(Images.landscape(item, 700), Images.logo(item, 500)).forEach { url ->
-                loader.enqueue(
-                    ImageRequest.Builder(context)
-                        .data(url)
-                        .size(64, 36)
-                        .memoryCachePolicy(CachePolicy.DISABLED)
-                        .build()
-                )
-            }
-        }
-    }
+    // As soon as the row is on screen, prepare the focused look of its first cards.
+    LaunchedEffect(row.items) { CardImages.prefetch(context, row.items.take(5)) }
 
     Column(
         modifier.onFocusChanged {
@@ -231,14 +265,18 @@ fun MediaRow(
                     .fillMaxWidth()
                     .height(CardHeight)
                     .focusRestorer(),
-                contentPadding = PaddingValues(start = startPadding, end = 400.dp),
+                contentPadding = PaddingValues(start = startPadding, end = 500.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                itemsIndexed(row.items, key = { _, it -> it.id }) { _, item ->
+                itemsIndexed(row.items, key = { _, it -> it.id }) { index, item ->
                     MediaCard(
                         item = item,
                         onClick = { onOpen(item) },
-                        onFocused = { focusedItem.value = item },
+                        onFocused = {
+                            focusedItem.value = item
+                            // ...and of the next few cards, before you get there.
+                            CardImages.prefetch(context, row.items.drop(index + 1).take(3))
+                        },
                         showProgress = row.continueWatching,
                     )
                 }
@@ -252,7 +290,6 @@ fun MediaRow(
         )
     }
 }
-
 /** The details under a row. Only this small part redraws when focus moves along the row. */
 @Composable
 private fun RowInfo(

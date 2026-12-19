@@ -171,6 +171,7 @@ fun LogoOrTitle(
     maxWidth: Dp = 380.dp,
     maxHeight: Dp = 120.dp,
     textStyle: androidx.compose.ui.text.TextStyle = KType.Display,
+    request: coil.request.ImageRequest? = null,
 ) {
     var failed by remember(logoUrl) { mutableStateOf(false) }
     if (logoUrl == null || failed) {
@@ -178,7 +179,7 @@ fun LogoOrTitle(
         return
     }
     AsyncImage(
-        model = logoUrl,
+        model = request ?: logoUrl,
         contentDescription = title,
         contentScale = ContentScale.Fit,
         alignment = Alignment.BottomStart,
