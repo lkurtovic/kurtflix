@@ -1,6 +1,7 @@
 package com.kurtflix.tv.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +39,9 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.imageLoader
@@ -54,6 +59,7 @@ val PosterWidth = 120.dp
 val WideWidth = 320.dp
 
 /** One row on a home screen. */
+@androidx.compose.runtime.Immutable
 data class MediaRowData(
     val title: String,
     val items: List<BaseItem>,
@@ -64,9 +70,11 @@ data class MediaRowData(
  * A card that is an upright poster normally and widens to a 16:9 picture
  * with the title logo when it gets focus (the Netflix 2025+ TV effect).
  *
- * The wide picture is laid out at its final size from the start and the card
- * just reveals it while widening, so the image is decoded once, sharp, and
- * nothing is re-measured during the animation.
+ * Speed tricks:
+ *  - both pictures are always loaded; focus only fades the wide one in,
+ *    so it appears instantly instead of being decoded on focus;
+ *  - the width animation is applied during layout, so the card is not
+ *    recomposed on every animation frame.
  */
 @Composable
 fun MediaCard(
@@ -77,10 +85,15 @@ fun MediaCard(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val width by animateDpAsState(
+    val widthAnim = animateDpAsState(
         targetValue = if (focused) WideWidth else PosterWidth,
-        animationSpec = tween(180),
+        animationSpec = tween(160),
         label = "cardWidth",
+    )
+    val wideAlpha = animateFloatAsState(
+        targetValue = if (focused) 1f else 0f,
+        animationSpec = tween(120),
+        label = "wideAlpha",
     )
     val shape = RoundedCornerShape(10.dp)
     val posterUrl = remember(item.id) { Images.poster(item) }
@@ -91,8 +104,12 @@ fun MediaCard(
 
     Box(
         modifier
-            .width(width)
-            .height(CardHeight)
+            .layout { measurable, _ ->
+                val w = widthAnim.value.roundToPx()
+                val h = CardHeight.roundToPx()
+                val placeable = measurable.measure(Constraints.fixed(w, h))
+                layout(w, h) { placeable.place(0, 0) }
+            }
             .rememberFocus()
             .onFocusChanged {
                 focused = it.isFocused
@@ -102,67 +119,69 @@ fun MediaCard(
             .border(if (focused) 3.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
-        if (focused) {
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .wrapContentWidth(Alignment.Start, unbounded = true)
-                    .width(WideWidth)
-            ) {
-                CoverImage(wideUrl, Modifier.fillMaxSize())
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xCC000000)))
+        // Upright poster
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .width(PosterWidth)
+        ) {
+            CoverImage(posterUrl, Modifier.fillMaxSize(), crossfade = false)
+            if (posterUrl == null) {
+                KText(
+                    item.seriesName ?: item.name,
+                    KType.Meta,
+                    Modifier.align(Alignment.Center).padding(8.dp),
+                    maxLines = 3,
                 )
-                Row(
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 10.dp, bottom = if (showProgress) 14.dp else 10.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    LogoOrTitle(
-                        logoUrl = logoUrl,
-                        title = item.seriesName ?: item.name,
-                        maxWidth = 150.dp,
-                        maxHeight = 56.dp,
-                        textStyle = KType.RowTitle,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item.episodeLabel?.let { Badge(it) }
-                        if (isNew && !showProgress) Badge("New", accent = true)
-                        rating?.let { Badge("★ $it") }
-                    }
-                }
             }
-        } else {
+        }
+
+        // Wide picture, already loaded, faded in on focus
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .width(WideWidth)
+                .graphicsLayer { alpha = wideAlpha.value }
+        ) {
+            CoverImage(wideUrl, Modifier.fillMaxSize(), crossfade = false)
             Box(
                 Modifier
-                    .fillMaxHeight()
-                    .wrapContentWidth(Alignment.Start, unbounded = true)
-                    .width(PosterWidth)
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xCC000000)))
+            )
+            Row(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 10.dp, bottom = if (showProgress) 14.dp else 10.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                CoverImage(posterUrl, Modifier.fillMaxSize())
-                if (posterUrl == null) {
-                    KText(
-                        item.seriesName ?: item.name,
-                        KType.Meta,
-                        Modifier.align(Alignment.Center).padding(8.dp),
-                        maxLines = 3,
-                    )
+                LogoOrTitle(
+                    logoUrl = logoUrl,
+                    title = item.seriesName ?: item.name,
+                    maxWidth = 150.dp,
+                    maxHeight = 56.dp,
+                    textStyle = KType.RowTitle,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item.episodeLabel?.let { Badge(it) }
+                    if (isNew && !showProgress) Badge("New", accent = true)
+                    rating?.let { Badge("★ $it") }
                 }
             }
         }
+
         if (showProgress && item.progress > 0f) {
             ProgressBar(item.progress, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
 
-/** Height reserved under a focused row for its details, so nothing jumps around. */
+/** Height always reserved under every row for the focused title's details, so rows never change size. */
 private val InfoHeight = 84.dp
 
 /**
@@ -177,13 +196,12 @@ fun MediaRow(
     modifier: Modifier = Modifier,
     startPadding: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
-    var rowFocused by remember { mutableStateOf(false) }
-    var focusedItem by remember { mutableStateOf<BaseItem?>(null) }
+    val rowFocused = remember { mutableStateOf(false) }
+    val focusedItem = remember { mutableStateOf<BaseItem?>(null) }
     val listState = rememberLazyListState()
     val context = LocalContext.current
 
-    // Fetch the wide pictures and logos in the background, so a card shows its
-    // picture instantly when it gets focus instead of flashing grey first.
+    // Fetch wide pictures and logos of cards further along the row in the background.
     LaunchedEffect(row.items) {
         val loader = context.imageLoader
         row.items.take(14).forEach { item ->
@@ -201,7 +219,7 @@ fun MediaRow(
 
     Column(
         modifier.onFocusChanged {
-            rowFocused = it.hasFocus
+            rowFocused.value = it.hasFocus
             if (it.hasFocus) onRowFocused()
         }
     ) {
@@ -220,34 +238,46 @@ fun MediaRow(
                     MediaCard(
                         item = item,
                         onClick = { onOpen(item) },
-                        onFocused = { focusedItem = item },
+                        onFocused = { focusedItem.value = item },
                         showProgress = row.continueWatching,
                     )
                 }
             }
         }
-        val item = focusedItem
-        if (rowFocused && item != null) {
-            Column(
-                Modifier
-                    .padding(start = startPadding, top = 14.dp)
-                    .height(InfoHeight)
-                    .widthIn(max = 560.dp)
-            ) {
-                if (row.continueWatching) {
-                    KText(
-                        if (item.isEpisode) "${item.seriesName} · ${item.episodeLabel ?: ""} ${item.name}" else item.name,
-                        KType.Body,
-                        maxLines = 1,
-                    )
-                    Format.timeLeft(item)?.let { KText(it, KType.Meta, Modifier.padding(top = 4.dp)) }
-                } else {
-                    MetaLine(Format.metaLine(item))
-                    item.overview?.let {
-                        KText(it, KType.Body, Modifier.padding(top = 6.dp), maxLines = 2)
-                    }
-                }
-            }
+        RowInfo(
+            focused = rowFocused,
+            item = focusedItem,
+            continueWatching = row.continueWatching,
+            modifier = Modifier.padding(start = startPadding, top = 14.dp),
+        )
+    }
+}
+
+/** The details under a row. Only this small part redraws when focus moves along the row. */
+@Composable
+private fun RowInfo(
+    focused: State<Boolean>,
+    item: State<BaseItem?>,
+    continueWatching: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .height(InfoHeight)
+            .widthIn(max = 560.dp)
+            .graphicsLayer { alpha = if (focused.value) 1f else 0f }
+    ) {
+        val it = item.value ?: return@Column
+        if (continueWatching) {
+            KText(
+                if (it.isEpisode) "${it.seriesName} · ${it.episodeLabel ?: ""} ${it.name}" else it.name,
+                KType.Body,
+                maxLines = 1,
+            )
+            Format.timeLeft(it)?.let { t -> KText(t, KType.Meta, Modifier.padding(top = 4.dp)) }
+        } else {
+            MetaLine(Format.metaLine(it))
+            it.overview?.let { o -> KText(o, KType.Body, Modifier.padding(top = 6.dp), maxLines = 2) }
         }
     }
 }

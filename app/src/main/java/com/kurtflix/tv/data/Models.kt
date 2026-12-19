@@ -1,5 +1,6 @@
 package com.kurtflix.tv.data
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -82,6 +83,7 @@ data class NameId(
     @SerialName("Id") val id: String = "",
 )
 
+@Immutable
 @Serializable
 data class BaseItem(
     @SerialName("Id") val id: String,

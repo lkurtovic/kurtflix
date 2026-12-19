@@ -39,7 +39,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import coil.compose.SubcomposeAsyncImage
 import com.kurtflix.tv.ui.theme.K
 import com.kurtflix.tv.ui.theme.KText
 import com.kurtflix.tv.ui.theme.KType
@@ -162,7 +161,7 @@ fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
 
 /**
  * Shows the title artwork (logo) if the library has one,
- * otherwise the name in big bold letters.
+ * otherwise the name in big bold letters. (Plain AsyncImage, no subcomposition: cheap.)
  */
 @Composable
 fun LogoOrTitle(
@@ -173,27 +172,37 @@ fun LogoOrTitle(
     maxHeight: Dp = 120.dp,
     textStyle: androidx.compose.ui.text.TextStyle = KType.Display,
 ) {
-    if (logoUrl == null) {
+    var failed by remember(logoUrl) { mutableStateOf(false) }
+    if (logoUrl == null || failed) {
         KText(title, textStyle, modifier.widthIn(max = maxWidth + 120.dp), maxLines = 2)
         return
     }
-    SubcomposeAsyncImage(
+    AsyncImage(
         model = logoUrl,
         contentDescription = title,
         contentScale = ContentScale.Fit,
         alignment = Alignment.BottomStart,
+        onError = { failed = true },
         modifier = modifier.widthIn(max = maxWidth).heightIn(max = maxHeight),
-        error = { KText(title, textStyle, Modifier.widthIn(max = maxWidth + 120.dp), maxLines = 2) },
     )
 }
 
 /** An image that fills its box, with a dark placeholder while it loads. */
 @Composable
-fun CoverImage(url: String?, modifier: Modifier = Modifier, alignment: Alignment = Alignment.Center) {
+fun CoverImage(
+    url: String?,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center,
+    crossfade: Boolean = true,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Box(modifier.background(K.Surface)) {
         if (url != null) {
+            val request = remember(url, crossfade) {
+                coil.request.ImageRequest.Builder(context).data(url).crossfade(crossfade).build()
+            }
             AsyncImage(
-                model = url,
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = alignment,
