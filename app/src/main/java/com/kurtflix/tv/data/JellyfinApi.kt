@@ -20,7 +20,7 @@ class ApiException(val code: Int, message: String) : Exception(message)
  * A small hand-written client for the parts of the Jellyfin REST API Kurtflix needs.
  * Every call runs on the IO thread and returns parsed Kotlin objects.
  */
-class JellyfinApi(private val store: SessionStore) {
+class JellyfinApi(private val store: SessionStore) : Library {
 
     val json = Json {
         ignoreUnknownKeys = true
@@ -119,7 +119,7 @@ class JellyfinApi(private val store: SessionStore) {
 
     // ---------------------------------------------------------------- home rows
 
-    suspend fun resume(limit: Int = 20) = items(
+    override suspend fun resume(limit: Int): List<BaseItem> = items(
         mapOf(
             "filters" to "IsResumable",
             "recursive" to true,
@@ -130,7 +130,7 @@ class JellyfinApi(private val store: SessionStore) {
         )
     )
 
-    suspend fun nextUp(limit: Int = 20): List<BaseItem> {
+    override suspend fun nextUp(limit: Int): List<BaseItem> {
         val s = requireSession()
         return get<ItemsResult>(
             "Shows/NextUp",
@@ -144,7 +144,7 @@ class JellyfinApi(private val store: SessionStore) {
         ).items
     }
 
-    suspend fun latest(types: String, limit: Int = 24) = items(
+    override suspend fun latest(types: String, limit: Int): List<BaseItem> = items(
         mapOf(
             "recursive" to true,
             "includeItemTypes" to types,
@@ -154,7 +154,7 @@ class JellyfinApi(private val store: SessionStore) {
         )
     )
 
-    suspend fun topRated(types: String, limit: Int = 24) = items(
+    override suspend fun topRated(types: String, limit: Int): List<BaseItem> = items(
         mapOf(
             "recursive" to true,
             "includeItemTypes" to types,
@@ -164,7 +164,7 @@ class JellyfinApi(private val store: SessionStore) {
         )
     )
 
-    suspend fun favorites(types: String = "Movie,Series", limit: Int = 50) = items(
+    override suspend fun favorites(types: String, limit: Int): List<BaseItem> = items(
         mapOf(
             "recursive" to true,
             "filters" to "IsFavorite",
@@ -174,7 +174,7 @@ class JellyfinApi(private val store: SessionStore) {
         )
     )
 
-    suspend fun byGenre(genre: String, types: String, limit: Int = 24) = items(
+    override suspend fun byGenre(genre: String, types: String, limit: Int): List<BaseItem> = items(
         mapOf(
             "recursive" to true,
             "genres" to genre,
@@ -184,7 +184,7 @@ class JellyfinApi(private val store: SessionStore) {
         )
     )
 
-    suspend fun random(types: String, limit: Int = 24, hasBackdrop: Boolean = false) = items(
+    override suspend fun random(types: String, limit: Int, hasBackdrop: Boolean): List<BaseItem> = items(
         buildMap {
             put("recursive", true)
             put("includeItemTypes", types)
@@ -194,7 +194,7 @@ class JellyfinApi(private val store: SessionStore) {
         }
     )
 
-    suspend fun search(term: String, limit: Int = 40) = items(
+    override suspend fun search(term: String, limit: Int): List<BaseItem> = items(
         mapOf(
             "recursive" to true,
             "searchTerm" to term,
@@ -203,7 +203,7 @@ class JellyfinApi(private val store: SessionStore) {
         )
     )
 
-    suspend fun genres(types: String): List<String> {
+    override suspend fun genres(types: String): List<String> {
         val s = requireSession()
         return get<ItemsResult>(
             "Genres",
@@ -218,7 +218,7 @@ class JellyfinApi(private val store: SessionStore) {
 
     // ---------------------------------------------------------------- details
 
-    suspend fun item(id: String): BaseItem {
+    override suspend fun item(id: String): BaseItem {
         val s = requireSession()
         return get<ItemsResult>(
             "Items",
@@ -231,7 +231,7 @@ class JellyfinApi(private val store: SessionStore) {
         ).items.firstOrNull() ?: throw ApiException(404, "Item not found")
     }
 
-    suspend fun seasons(seriesId: String): List<BaseItem> {
+    override suspend fun seasons(seriesId: String): List<BaseItem> {
         val s = requireSession()
         return get<ItemsResult>(
             "Shows/$seriesId/Seasons",
@@ -239,7 +239,7 @@ class JellyfinApi(private val store: SessionStore) {
         ).items
     }
 
-    suspend fun episodes(seriesId: String, seasonId: String): List<BaseItem> {
+    override suspend fun episodes(seriesId: String, seasonId: String): List<BaseItem> {
         val s = requireSession()
         return get<ItemsResult>(
             "Shows/$seriesId/Episodes",
@@ -253,7 +253,7 @@ class JellyfinApi(private val store: SessionStore) {
     }
 
     /** The episode to start when pressing Play on a series. */
-    suspend fun nextEpisodeFor(seriesId: String): BaseItem? {
+    override suspend fun nextEpisodeFor(seriesId: String): BaseItem? {
         val s = requireSession()
         val next = get<ItemsResult>(
             "Shows/NextUp",
@@ -267,7 +267,7 @@ class JellyfinApi(private val store: SessionStore) {
         ).items.firstOrNull()
     }
 
-    suspend fun similar(id: String, limit: Int = 16): List<BaseItem> {
+    override suspend fun similar(id: String, limit: Int): List<BaseItem> {
         val s = requireSession()
         return get<ItemsResult>(
             "Items/$id/Similar",
@@ -275,7 +275,7 @@ class JellyfinApi(private val store: SessionStore) {
         ).items
     }
 
-    suspend fun setFavorite(id: String, favorite: Boolean) {
+    override suspend fun setFavorite(id: String, favorite: Boolean) {
         val s = requireSession()
         val method = if (favorite) "POST" else "DELETE"
         try {

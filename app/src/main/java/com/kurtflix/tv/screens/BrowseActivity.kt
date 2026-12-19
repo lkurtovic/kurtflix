@@ -1,0 +1,250 @@
+package com.kurtflix.tv.screens
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
+import com.kurtflix.tv.KurtflixApp
+import com.kurtflix.tv.MainActivity
+import com.kurtflix.tv.data.BaseItem
+import com.kurtflix.tv.ui.player.PlayerActivity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/**
+ * Home / Shows / Movies / My List with the left menu.
+ * Built from plain Android views and RecyclerViews, which stay smooth on TV boxes.
+ */
+class BrowseActivity : ComponentActivity() {
+
+    private val app get() = KurtflixApp.instance
+    private val library get() = app.library
+
+    private lateinit var page: RecyclerView
+    private lateinit var adapter: PageAdapter
+    private lateinit var rail: NavRailView
+    private lateinit var status: View
+
+    private var section = Section.Home
+    private val cache = mutableMapOf<Section, List<PageItem>>()
+    private var loadJob: Job? = null
+    private var firstResume = true
+    private var lastLoad = 0L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val session = app.sessions.current.value ?: return goToProfiles()
+
+        val root = FrameLayout(this).apply { setBackgroundColor(Palette.BG) }
+        val content = FrameLayout(this)
+        adapter = PageAdapter(contentStartPx = 0, onOpen = ::open, onPlay = ::play)
+        page = pageList(adapter, topPaddingPx = dp(22))
+        content.addView(page, frameLp(MATCH, MATCH))
+        status = centerMessage("Loading…")
+        content.addView(status, frameLp(MATCH, MATCH))
+        root.addView(content, frameLp(MATCH, MATCH).margins(l = dp(RAIL_COLLAPSED_DP + 12)))
+
+        rail = NavRailView(this, session, onSelect = ::selectSection, onProfile = ::switchProfile)
+        root.addView(rail, frameLp(dp(RAIL_COLLAPSED_DP), MATCH, Gravity.START))
+        setContentView(root)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    rail.hasFocus() -> adapter.heroPlayButton?.requestFocus() ?: page.requestFocus()
+                    section != Section.Home -> selectSection(Section.Home)
+                    else -> finish()
+                }
+            }
+        })
+
+        // Signed out elsewhere (e.g. the server revoked the login) → back to profiles.
+        lifecycleScope.launch {
+            app.sessions.current.first { it == null }
+            goToProfiles()
+        }
+
+        load(Section.Home)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (firstResume) { firstResume = false; return }
+        refreshChangingRows()
+    }
+
+    // ---------------------------------------------------------------- navigation
+
+    private fun open(item: BaseItem) {
+        val id = if (item.isEpisode) item.seriesId ?: item.id else item.id
+        startActivity(DetailsActivity.intent(this, id))
+    }
+
+    private fun play(item: BaseItem) {
+        if (item.isSeries) {
+            lifecycleScope.launch {
+                runCatching { library.nextEpisodeFor(item.id) }.getOrNull()?.let {
+                    PlayerActivity.start(this@BrowseActivity, it.id)
+                }
+            }
+        } else {
+            PlayerActivity.start(this, item.id)
+        }
+    }
+
+    private fun selectSection(s: Section) {
+        if (s == Section.Search) {
+            startActivity(Intent(this, SearchActivity::class.java))
+            return
+        }
+        if (s == section && adapter.itemCount > 0) {
+            focusContent()
+            return
+        }
+        load(s)
+    }
+
+    private fun switchProfile() {
+        app.sessions.deactivate()
+    }
+
+    private fun goToProfiles() {
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        finish()
+    }
+
+    /** Put focus on the billboard's Play button once the page has been laid out. */
+    private fun focusContent(attempt: Int = 0) {
+        page.postDelayed({
+            val play = adapter.heroPlayButton
+            when {
+                play != null && play.isAttachedToWindow -> play.requestFocus()
+                adapter.items.firstOrNull() is PageItem.Hero && attempt < 5 -> focusContent(attempt + 1)
+                else -> page.requestFocus()
+            }
+        }, 60)
+    }
+
+    // ---------------------------------------------------------------- data
+
+    private fun load(s: Section) {
+        section = s
+        rail.selected = s
+        loadJob?.cancel()
+        val cached = cache[s]
+        if (cached != null) {
+            show(cached)
+            return
+        }
+        adapter.submit(emptyList())
+        status.visibility = View.VISIBLE
+        (status as android.widget.TextView).text = "Loading…"
+        loadJob = lifecycleScope.launch {
+            try {
+                val items = buildPage(s)
+                cache[s] = items
+                lastLoad = System.currentTimeMillis()
+                if (section == s) show(items)
+            } catch (e: Exception) {
+                (status as android.widget.TextView).text = "Couldn't load your library\n${e.message ?: ""}"
+            }
+        }
+    }
+
+    private fun show(items: List<PageItem>) {
+        status.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        if (items.isEmpty()) (status as android.widget.TextView).text = "Nothing here yet"
+        page.scrollToPosition(0)
+        adapter.submit(items)
+        focusContent()
+    }
+
+    private fun typesFor(s: Section) = when (s) {
+        Section.Shows -> "Series"
+        Section.Movies -> "Movie"
+        else -> "Movie,Series"
+    }
+
+    private suspend fun buildPage(s: Section): List<PageItem> = coroutineScope {
+        val types = typesFor(s)
+        suspend fun row(title: String, cw: Boolean = false, block: suspend () -> List<BaseItem>): RowData? =
+            runCatching { RowData(title, block(), cw) }.getOrNull()
+
+        val heroJob = async {
+            if (s == Section.MyList) null
+            else runCatching {
+                val pick = library.random(types, limit = 10, hasBackdrop = true).firstOrNull()
+                pick?.let { runCatching { library.item(it.id) }.getOrDefault(it) }
+            }.getOrNull()
+        }
+        val fixed = when (s) {
+            Section.Home -> listOf(
+                async { row("Continue Watching", cw = true) { library.resume() } },
+                async { row("Next Up", cw = true) { library.nextUp() } },
+                async { row("Recently Added Movies") { library.latest("Movie") } },
+                async { row("Recently Added Shows") { library.latest("Series") } },
+                async { row("My List") { library.favorites() } },
+                async { row("Top Rated") { library.topRated("Movie,Series") } },
+            )
+            Section.Shows, Section.Movies -> listOf(
+                async { row("Recently Added") { library.latest(types) } },
+                async { row("Top Rated") { library.topRated(types) } },
+                async { row("My List") { library.favorites(types) } },
+            )
+            Section.MyList -> listOf(
+                async { row("Movies") { library.favorites("Movie") } },
+                async { row("Shows") { library.favorites("Series") } },
+            )
+            Section.Search -> emptyList()
+        }.awaitAll().filterNotNull()
+
+        val genreRows = if (s == Section.MyList) emptyList() else {
+            val genres = runCatching { library.genres(types) }.getOrDefault(emptyList()).shuffled()
+                .take(if (s == Section.Home) 3 else 8)
+            genres.map { g -> async { row(g) { library.byGenre(g, types) } } }.awaitAll().filterNotNull()
+        }
+
+        buildList {
+            heroJob.await()?.let { add(PageItem.Hero(it)) }
+            (fixed + genreRows).filter { it.items.isNotEmpty() }.forEach { add(PageItem.Row(it)) }
+        }
+    }
+
+    /** After watching something: refresh only the rows that change, in place. */
+    private fun refreshChangingRows() {
+        if (System.currentTimeMillis() - lastLoad < 3_000) return
+        lastLoad = System.currentTimeMillis()
+        val s = section
+        lifecycleScope.launch {
+            val fresh = mutableMapOf<String, List<BaseItem>>()
+            runCatching {
+                when (s) {
+                    Section.Home -> {
+                        fresh["Continue Watching"] = library.resume()
+                        fresh["Next Up"] = library.nextUp()
+                        fresh["My List"] = library.favorites()
+                    }
+                    Section.Shows -> fresh["My List"] = library.favorites("Series")
+                    Section.Movies -> fresh["My List"] = library.favorites("Movie")
+                    Section.MyList -> {
+                        fresh["Movies"] = library.favorites("Movie")
+                        fresh["Shows"] = library.favorites("Series")
+                    }
+                    Section.Search -> {}
+                }
+            }
+            if (section != s) return@launch
+            fresh.forEach { (title, items) -> if (items.isNotEmpty()) adapter.updateRow(title, items) }
+            cache[s] = adapter.items
+        }
+    }
+}

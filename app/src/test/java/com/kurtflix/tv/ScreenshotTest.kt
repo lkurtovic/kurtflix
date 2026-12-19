@@ -1,63 +1,49 @@
 package com.kurtflix.tv
 
+import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.view.KeyEvent
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.unit.dp
+import android.os.Looper
+import android.view.View
 import coil.Coil
 import coil.ImageLoader
 import com.kurtflix.tv.data.Session
-import com.kurtflix.tv.ui.components.MediaRowData
-import com.kurtflix.tv.ui.components.NavRail
-import com.kurtflix.tv.ui.components.RailCollapsedWidth
-import com.kurtflix.tv.ui.components.Section
-import com.kurtflix.tv.ui.details.DetailsContent
-import com.kurtflix.tv.ui.episodes.EpisodesContent
-import com.kurtflix.tv.ui.home.BrowseContent
-import com.kurtflix.tv.ui.search.SearchContent
-import com.kurtflix.tv.ui.theme.K
+import com.kurtflix.tv.screens.BrowseActivity
+import com.kurtflix.tv.screens.DetailsActivity
+import com.kurtflix.tv.screens.EpisodesActivity
+import com.kurtflix.tv.screens.SearchActivity
 import kotlinx.coroutines.Dispatchers
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.Duration
 
 /**
- * Renders the real Kurtflix screens with made-up titles at TV resolution
- * (1920×1080) and saves them as PNGs in app/build/screenshots.
+ * Opens the real Kurtflix screens with made-up titles at TV resolution
+ * (1920×1080), moves around like the remote would, and saves PNGs
+ * in app/build/screenshots.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
 class ScreenshotTest {
 
-    @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
-
-    private val session = Session("http://demo.local", "user1", "Luka", "token")
-
     @Before
     fun setUp() {
         val app = KurtflixApp.instance
-        app.sessions.activate(session)
+        app.sessions.activate(Session("http://demo.local", "user1", "Luka", "token"))
+        app.library = FakeLibrary
         Coil.setImageLoader(
             ImageLoader.Builder(app)
                 .components { add(FakeImages(app)) }
                 .crossfade(false)
+                .allowHardware(false)
                 .dispatcher(Dispatchers.Unconfined)
                 .build()
         )
@@ -65,165 +51,77 @@ class ScreenshotTest {
 
     // ------------------------------------------------------------ helpers
 
-    /** Show [content] and give the window and the Compose view keyboard focus, like a real TV does. */
-    private fun show(content: @Composable () -> Unit) {
-        rule.setContent(content)
-        rule.runOnUiThread {
-            val decor = rule.activity.window.decorView
-            decor.dispatchWindowFocusChanged(true)
-            val root = rule.activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
-            val composeView = (root as? android.view.ViewGroup)?.getChildAt(0) ?: root
-            composeView.isFocusableInTouchMode = true
-            composeView.requestFocus()
-        }
-        settle()
-    }
-
     private fun settle() {
-        repeat(8) {
-            rule.mainClock.advanceTimeBy(200)
-            rule.waitForIdle()
-            Thread.sleep(40)
+        repeat(10) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120))
+            Thread.sleep(20)
         }
     }
 
-    private fun press(keyCode: Int) {
-        rule.runOnUiThread {
-            rule.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-            rule.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-        }
+    /** What the remote's arrow keys do: find the next view in that direction and focus it. */
+    private fun press(activity: Activity, direction: Int) {
+        val focused = activity.window.decorView.findFocus() ?: return
+        focused.focusSearch(direction)?.requestFocus(direction)
         settle()
     }
 
-    private fun snap(name: String) {
+    private fun snap(activity: Activity, name: String) {
         settle()
-        val view = rule.activity.window.decorView
+        val view = activity.window.decorView
         val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        rule.runOnUiThread { view.draw(Canvas(bmp)) }
+        view.draw(Canvas(bmp))
         val dir = File("build/screenshots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    @Composable
-    private fun Home() {
-        val play = remember { FocusRequester() }
-        androidx.compose.runtime.LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(120)
-            runCatching { play.requestFocus() }
-        }
-        Box(Modifier.fillMaxSize().background(K.Background)) {
-            Box(Modifier.fillMaxSize().padding(start = RailCollapsedWidth + 12.dp)) {
-                BrowseContent(
-                    hero = FakeData.hero,
-                    rows = listOf(
-                        MediaRowData("Continue Watching", FakeData.continueWatching, continueWatching = true),
-                        MediaRowData("Recently Added Movies", FakeData.recentlyAdded),
-                        MediaRowData("Recently Added Shows", FakeData.shows),
-                        MediaRowData("Top Rated", FakeData.topRated),
-                        MediaRowData("Mystery", FakeData.mystery),
-                    ),
-                    onOpen = {},
-                    onPlay = {},
-                    playRequester = play,
-                )
-            }
-            NavRail(selected = Section.Home, session = session, onSelect = {}, onProfile = {})
-        }
     }
 
     // ------------------------------------------------------------ screens
 
     @Test
     fun home() {
-        show { Home() }
-        snap("01-home")
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        snap("02-continue-watching")
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        snap("03-recently-added")
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        snap("04-row-scrolled")
+        val a = Robolectric.buildActivity(BrowseActivity::class.java).setup().get()
+        snap(a, "01-home")
+        press(a, View.FOCUS_DOWN)
+        snap(a, "02-continue-watching")
+        press(a, View.FOCUS_DOWN)
+        snap(a, "03-next-row")
+        press(a, View.FOCUS_DOWN)
+        press(a, View.FOCUS_RIGHT)
+        press(a, View.FOCUS_RIGHT)
+        snap(a, "04-row-scrolled")
     }
 
     @Test
     fun menu() {
-        show { Home() }
+        val a = Robolectric.buildActivity(BrowseActivity::class.java).setup().get()
         settle()
-        press(KeyEvent.KEYCODE_DPAD_LEFT)
-        snap("05-menu-open")
+        press(a, View.FOCUS_LEFT)
+        snap(a, "05-menu-open")
     }
 
     @Test
     fun detailsMovie() {
-        show {
-            DetailsContent(
-                item = FakeData.ninthSignal,
-                nextEpisode = null,
-                similar = FakeData.recentlyAdded,
-                favorite = true,
-                onToggleFavorite = {},
-                onPlay = { _, _ -> },
-                onEpisodes = { _, _ -> },
-                onOpen = {},
-            )
-        }
-        snap("06-details-movie")
+        val a = Robolectric.buildActivity(DetailsActivity::class.java, DetailsActivity.intent(KurtflixApp.instance, FakeData.ninthSignal.id)).setup().get()
+        snap(a, "06-details-movie")
     }
 
     @Test
     fun detailsSeries() {
-        show {
-            DetailsContent(
-                item = FakeData.lanternBay,
-                nextEpisode = FakeData.lanternEpisodes[2],
-                similar = FakeData.shows,
-                favorite = false,
-                onToggleFavorite = {},
-                onPlay = { _, _ -> },
-                onEpisodes = { _, _ -> },
-                onOpen = {},
-            )
-        }
-        snap("07-details-series")
+        val a = Robolectric.buildActivity(DetailsActivity::class.java, DetailsActivity.intent(KurtflixApp.instance, FakeData.lanternBay.id)).setup().get()
+        snap(a, "07-details-series")
     }
 
     @Test
     fun episodes() {
-        show {
-            EpisodesContent(
-                series = FakeData.lanternBay,
-                seasons = FakeData.lanternSeasons,
-                selectedSeason = 0,
-                episodes = FakeData.lanternEpisodes,
-                onSelectSeason = {},
-                onPlay = {},
-            )
-        }
-        snap("08-episodes")
+        val a = Robolectric.buildActivity(
+            EpisodesActivity::class.java,
+            EpisodesActivity.intent(KurtflixApp.instance, FakeData.lanternBay.id, FakeData.lanternSeasons[0].id),
+        ).setup().get()
+        snap(a, "08-episodes")
     }
 
     @Test
     fun search() {
-        show {
-            Box(Modifier.fillMaxSize().background(K.Background)) {
-                Box(Modifier.fillMaxSize().padding(start = RailCollapsedWidth + 12.dp)) {
-                    SearchContent(
-                        query = "n",
-                        title = "Results for \"n\"",
-                        genres = FakeData.genres,
-                        selectedGenre = null,
-                        results = FakeData.searchResults,
-                        onKey = {},
-                        onBackspace = {},
-                        onClear = {},
-                        onGenre = {},
-                        onOpen = {},
-                    )
-                }
-                NavRail(selected = Section.Search, session = session, onSelect = {}, onProfile = {})
-            }
-        }
-        snap("09-search")
+        val a = Robolectric.buildActivity(SearchActivity::class.java).setup().get()
+        snap(a, "09-search")
     }
 }

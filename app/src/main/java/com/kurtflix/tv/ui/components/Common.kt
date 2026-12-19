@@ -38,7 +38,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.kurtflix.tv.data.Images
 import com.kurtflix.tv.ui.theme.K
 import com.kurtflix.tv.ui.theme.KText
 import com.kurtflix.tv.ui.theme.KType
@@ -221,3 +223,31 @@ fun CenterMessage(text: String, modifier: Modifier = Modifier) {
         KText(text, KType.Body, color = K.TextDim)
     }
 }
+
+/** Round-cornered profile picture, or the first letter on a coloured square. */
+@Composable
+fun ProfileImage(
+    serverUrl: String,
+    userId: String,
+    tag: String?,
+    name: String,
+    size: Dp,
+) {
+    val url = Images.userAvatar(serverUrl, userId, tag)
+    val colors = listOf(Color(0xFF8B5CF6), Color(0xFFE11D48), Color(0xFF0EA5E9), Color(0xFF10B981), Color(0xFFF59E0B))
+    val color = colors[(name.hashCode() and 0x7fffffff) % colors.size]
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size / 5))
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (url != null) {
+            CoverImage(url, Modifier.size(size))
+        } else {
+            KText(name.take(1).uppercase(), KType.Title.copy(fontSize = (size.value * 0.5f).sp), maxLines = 1)
+        }
+    }
+}
+

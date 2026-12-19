@@ -22,6 +22,9 @@ class KurtflixApp : Application(), ImageLoaderFactory {
     lateinit var api: JellyfinApi
         private set
 
+    /** What the browsing screens read from. Normally Jellyfin; tests swap in sample data. */
+    lateinit var library: com.kurtflix.tv.data.Library
+
     /** Work that must finish even when a screen closes (e.g. "stopped at 41:12"). */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -30,6 +33,7 @@ class KurtflixApp : Application(), ImageLoaderFactory {
         instance = this
         sessions = SessionStore(this)
         api = JellyfinApi(sessions)
+        library = api
     }
 
     override fun newImageLoader(): ImageLoader =

@@ -1,0 +1,283 @@
+package com.kurtflix.tv.screens
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import coil.load
+import com.kurtflix.tv.R
+import com.kurtflix.tv.data.BaseItem
+import com.kurtflix.tv.data.Format
+import com.kurtflix.tv.data.Images
+
+/** One horizontal row on a page. */
+data class RowData(val title: String, val items: List<BaseItem>, val continueWatching: Boolean = false)
+
+/** What a vertical page is made of. */
+sealed interface PageItem {
+    data class Hero(val item: BaseItem) : PageItem
+    data class Row(val row: RowData) : PageItem
+    /** A one-off view built by the screen itself (e.g. the details header). */
+    class Custom(val key: String, val view: View) : PageItem
+}
+
+/**
+ * The vertical list of a page: an optional billboard, custom views and rows.
+ * Rows share one pool of card views, so scrolling down reuses cards instead of building new ones.
+ */
+class PageAdapter(
+    private val contentStartPx: Int,
+    private val onOpen: (BaseItem) -> Unit,
+    private val onPlay: (BaseItem) -> Unit,
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    var items: List<PageItem> = emptyList()
+        private set
+
+    private val cardPool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 40) }
+    var heroPlayButton: View? = null
+        private set
+
+    fun submit(newItems: List<PageItem>) {
+        items = newItems
+        notifyDataSetChanged()
+    }
+
+    /** Replace the cards of one row in place (keeps focus and scroll position). */
+    fun updateRow(title: String, newItems: List<BaseItem>) {
+        val index = items.indexOfFirst { it is PageItem.Row && it.row.title == title }
+        if (index < 0) return
+        val old = items[index] as PageItem.Row
+        items = items.toMutableList().also { it[index] = PageItem.Row(old.row.copy(items = newItems)) }
+        notifyItemChanged(index, "cards")
+    }
+
+    override fun getItemCount() = items.size
+
+    override fun getItemViewType(position: Int) = when (val it = items[position]) {
+        is PageItem.Hero -> 1
+        is PageItem.Row -> 2
+        is PageItem.Custom -> 1000 + position
+    }
+
+    override fun getItemId(position: Int) = position.toLong()
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when {
+        viewType == 1 -> HeroHolder(HeroView(parent.context, onOpen, onPlay)).also { heroPlayButton = it.hero.play }
+        viewType == 2 -> RowHolder(RowView(parent.context, contentStartPx, cardPool, onOpen))
+        else -> {
+            val custom = items[viewType - 1000] as PageItem.Custom
+            (custom.view.parent as? ViewGroup)?.removeView(custom.view)
+            object : RecyclerView.ViewHolder(custom.view) {}
+        }
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val it = items[position]) {
+            is PageItem.Hero -> (holder as HeroHolder).hero.bind(it.item)
+            is PageItem.Row -> (holder as RowHolder).row.bind(it.row)
+            is PageItem.Custom -> {}
+        }
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+        val it = items[position]
+        if (payloads.contains("cards") && it is PageItem.Row && holder is RowHolder) {
+            holder.row.updateCards(it.row.items)
+        } else {
+            onBindViewHolder(holder, position)
+        }
+    }
+
+    class HeroHolder(val hero: HeroView) : RecyclerView.ViewHolder(hero)
+    class RowHolder(val row: RowView) : RecyclerView.ViewHolder(row)
+}
+
+/** Creates the standard vertical page list used by Home, Details, etc. */
+fun Context.pageList(adapter: PageAdapter, topPaddingPx: Int): RecyclerView =
+    RecyclerView(this).apply {
+        layoutManager = PinLayoutManager(context, RecyclerView.VERTICAL)
+        this.adapter = adapter
+        itemAnimator = null
+        clipToPadding = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        setPadding(0, topPaddingPx, 0, dp(420))
+        descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        setItemViewCacheSize(4)
+    }
+
+// ---------------------------------------------------------------- row
+
+/** Row title + horizontal cards + the focused title's details (space always reserved). */
+class RowView(
+    context: Context,
+    private val contentStartPx: Int,
+    pool: RecyclerView.RecycledViewPool,
+    private val onOpen: (BaseItem) -> Unit,
+) : LinearLayout(context) {
+
+    private val title = context.text(TextKind.RowTitle)
+    val cards = RowRecyclerView(context)
+    private val info = LinearLayout(context).apply { orientation = VERTICAL; alpha = 0f }
+    private val infoLine1 = context.text(TextKind.Meta)
+    private val infoLine2 = context.text(TextKind.Body, maxLines = 2)
+    private var data: RowData? = null
+    private var adapter: CardsAdapter? = null
+
+    init {
+        orientation = VERTICAL
+        layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+        addView(title, linearLp(WRAP, WRAP).margins(l = contentStartPx, b = dp(10)))
+        cards.layoutManager = PinLayoutManager(context, RecyclerView.HORIZONTAL)
+        cards.setRecycledViewPool(pool)
+        cards.setPadding(contentStartPx, 0, dp(500), 0)
+        cards.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(out: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                out.right = dp(CardSize.GAP)
+            }
+        })
+        addView(cards, linearLp(MATCH, dp(CardSize.HEIGHT)))
+        info.addView(infoLine1, linearLp(MATCH, WRAP))
+        info.addView(infoLine2, linearLp(MATCH, WRAP).margins(t = dp(6)))
+        addView(info, linearLp(dp(560), dp(84)).margins(l = contentStartPx, t = dp(14), b = dp(10)))
+    }
+
+    fun bind(row: RowData) {
+        val sameKind = data?.continueWatching == row.continueWatching && adapter != null
+        data = row
+        title.text = row.title
+        info.alpha = 0f
+        if (!sameKind) {
+            adapter = CardsAdapter(row.continueWatching, onOpen) { item, index, has -> onCardFocus(item, index, has) }
+            cards.adapter = adapter
+        }
+        cards.resetFocusMemory()
+        cards.scrollToPosition(0)
+        adapter?.submitList(row.items)
+        CardImages.prefetch(context, row.items.take(5))
+    }
+
+    fun updateCards(items: List<BaseItem>) {
+        data = data?.copy(items = items)
+        adapter?.submitList(items)
+    }
+
+    private fun onCardFocus(item: BaseItem, index: Int, has: Boolean) {
+        if (has) {
+            val row = data ?: return
+            if (row.continueWatching) {
+                infoLine1.text = if (item.isEpisode) "${item.seriesName} · ${item.episodeLabel ?: ""} ${item.name}" else item.name
+                infoLine2.text = Format.timeLeft(item) ?: ""
+            } else {
+                infoLine1.text = Format.metaLine(item).joinToString("  •  ")
+                infoLine2.text = item.overview ?: ""
+            }
+            info.alpha = 1f
+            CardImages.prefetch(context, row.items.drop(index + 1).take(3))
+        } else {
+            post { if (!cards.hasFocus()) info.alpha = 0f }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- billboard
+
+/** The big featured card at the top of a page. */
+class HeroView(
+    context: Context,
+    private val onOpen: (BaseItem) -> Unit,
+    private val onPlay: (BaseItem) -> Unit,
+) : FrameLayout(context) {
+
+    private val backdrop = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val logo = ImageView(context).apply {
+        adjustViewBounds = true
+        scaleType = ImageView.ScaleType.FIT_START
+        maxWidth = dp(340)
+        maxHeight = dp(110)
+    }
+    private val titleText = context.text(TextKind.Display, maxLines = 2)
+    private val meta = context.text(TextKind.Meta)
+    private val overview = context.text(TextKind.Body, maxLines = 3).apply { setShadowLayer(6f, 0f, 2f, 0x99000000.toInt()) }
+    val play: LinearLayout = context.pillButton("Play", R.drawable.ic_play) { current?.let(onPlay) }
+    private val info = context.pillButton("More Info") { current?.let(onOpen) }
+    private val badges = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    private var current: BaseItem? = null
+
+    init {
+        layoutParams = RecyclerView.LayoutParams(MATCH, dp(350)).apply { rightMargin = dp(30) }
+        background = ColorDrawable(Palette.SURFACE)
+        roundCorners(dp(22).toFloat())
+        foreground = rounded(Color.TRANSPARENT, dp(22).toFloat(), dp(1), 0x55FFFFFF)
+        descendantFocusability = FOCUS_AFTER_DESCENDANTS
+
+        addView(backdrop, frameLp(MATCH, MATCH))
+        addView(View(context).apply {
+            background = gradient(GradientDrawable.Orientation.LEFT_RIGHT, 0xE6000000.toInt(), 0x80000000.toInt(), 0x00000000)
+        }, frameLp(MATCH, MATCH))
+        addView(View(context).apply {
+            background = gradient(GradientDrawable.Orientation.TOP_BOTTOM, 0x00000000, 0x00000000, 0x99000000.toInt())
+        }, frameLp(MATCH, MATCH))
+
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(32), 0, 0, dp(26))
+        }
+        val titleBox = FrameLayout(context)
+        titleBox.addView(logo, frameLp(WRAP, WRAP, Gravity.BOTTOM))
+        titleBox.addView(titleText, frameLp(dp(560), WRAP, Gravity.BOTTOM))
+        column.addView(titleBox, linearLp(WRAP, WRAP))
+        column.addView(meta, linearLp(WRAP, WRAP).margins(t = dp(14)))
+        column.addView(overview, linearLp(dp(470), WRAP).margins(t = dp(8)))
+        val buttons = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(play, linearLp(WRAP, WRAP).margins(r = dp(12)))
+        buttons.addView(info, linearLp(WRAP, WRAP))
+        column.addView(buttons, linearLp(WRAP, WRAP).margins(t = dp(18)))
+        addView(column, frameLp(WRAP, WRAP, Gravity.BOTTOM or Gravity.START))
+
+        addView(badges, frameLp(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).margins(r = dp(22), b = dp(30)))
+    }
+
+    fun bind(item: BaseItem) {
+        current = item
+        backdrop.load(Images.backdrop(item)) { crossfade(200) }
+        val logoUrl = Images.logo(item)
+        titleText.text = item.name
+        if (logoUrl != null) {
+            titleText.visibility = GONE
+            logo.visibility = VISIBLE
+            logo.load(logoUrl) {
+                listener(onError = { _, _ -> logo.visibility = GONE; titleText.visibility = VISIBLE })
+            }
+        } else {
+            logo.visibility = GONE
+            titleText.visibility = VISIBLE
+        }
+        meta.text = Format.metaLine(item).joinToString("  •  ")
+        overview.text = item.overview ?: ""
+        overview.visibility = if (item.overview.isNullOrBlank()) GONE else VISIBLE
+        play.setButtonLabel(if (item.resumeTicks > 0) "Resume" else "Play")
+
+        badges.removeAllViews()
+        val list = buildList {
+            if (Format.isRecentlyAdded(item)) add("Recently added")
+            Format.rating(item.communityRating)?.let { add("★ $it") }
+            addAll(Format.qualityBadges(item).filter { it in setOf("4K", "HDR", "Dolby Vision", "Atmos") })
+        }
+        list.forEach { badges.addView(context.badge(it), linearLp(WRAP, WRAP).margins(l = dp(8))) }
+    }
+}
+
+/** Little helper used by several screens: a TextView centred on the screen. */
+fun Context.centerMessage(message: String): TextView = text(TextKind.Body, message).apply {
+    gravity = Gravity.CENTER
+    setTextColor(Palette.TEXT_DIM)
+}
