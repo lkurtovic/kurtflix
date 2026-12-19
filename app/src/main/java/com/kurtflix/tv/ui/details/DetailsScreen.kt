@@ -116,6 +116,30 @@ fun DetailsScreen(
         return
     }
 
+    DetailsContent(
+        item = item,
+        nextEpisode = vm.nextEpisode,
+        similar = vm.similar,
+        favorite = vm.favorite,
+        onToggleFavorite = { vm.toggleFavorite() },
+        onPlay = onPlay,
+        onEpisodes = onEpisodes,
+        onOpen = onOpen,
+    )
+}
+
+/** The details page layout, without loading logic (also used for screenshots). */
+@Composable
+fun DetailsContent(
+    item: BaseItem,
+    nextEpisode: BaseItem?,
+    similar: List<BaseItem>,
+    favorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onPlay: (item: BaseItem, fromStart: Boolean) -> Unit,
+    onEpisodes: (series: BaseItem, startSeasonId: String?) -> Unit,
+    onOpen: (BaseItem) -> Unit,
+) {
     val playRequester = remember { FocusRequester() }
     var didFocus by remember { mutableStateOf(false) }
     LaunchedEffect(item.id) {
@@ -159,7 +183,9 @@ fun DetailsScreen(
                 item(key = "header") {
                     Header(
                         item = item,
-                        vm = vm,
+                        nextEpisode = nextEpisode,
+                        favorite = favorite,
+                        onToggleFavorite = onToggleFavorite,
                         playRequester = playRequester,
                         onPlay = onPlay,
                         onEpisodes = onEpisodes,
@@ -168,10 +194,10 @@ fun DetailsScreen(
                         },
                     )
                 }
-                if (vm.similar.isNotEmpty()) {
+                if (similar.isNotEmpty()) {
                     item(key = "similar") {
                         MediaRow(
-                            row = MediaRowData("More Like This", vm.similar),
+                            row = MediaRowData("More Like This", similar),
                             onOpen = onOpen,
                             onRowFocused = { scope.launch { listState.animateScrollToItem(1) } },
                             startPadding = 56.dp,
@@ -187,7 +213,9 @@ fun DetailsScreen(
 @Composable
 private fun Header(
     item: BaseItem,
-    vm: DetailsViewModel,
+    nextEpisode: BaseItem?,
+    favorite: Boolean,
+    onToggleFavorite: () -> Unit,
     playRequester: FocusRequester,
     onPlay: (BaseItem, Boolean) -> Unit,
     onEpisodes: (BaseItem, String?) -> Unit,
@@ -215,7 +243,7 @@ private fun Header(
             Format.rating(item.communityRating)?.let { KText("★ $it", KType.Meta, color = Color(0xFFFFD166)) }
         }
 
-        val next = vm.nextEpisode
+        val next = nextEpisode
         val tagline = when {
             item.isSeries && next != null && next.resumeTicks > 0 -> "Continue ${next.episodeLabel ?: ""}"
             item.taglines.isNotEmpty() -> item.taglines.first()
@@ -264,9 +292,9 @@ private fun Header(
                 ListButton("Episodes & Seasons", Icons.Outlined.ViewList, onClick = { onEpisodes(item, next?.seasonId) })
             }
             ListButton(
-                if (vm.favorite) "In My List" else "Add to My List",
-                if (vm.favorite) Icons.Outlined.Check else Icons.Outlined.Add,
-                onClick = { vm.toggleFavorite() },
+                if (favorite) "In My List" else "Add to My List",
+                if (favorite) Icons.Outlined.Check else Icons.Outlined.Add,
+                onClick = onToggleFavorite,
             )
         }
         Spacer(Modifier.fillMaxWidth().height(10.dp))

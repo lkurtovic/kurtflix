@@ -41,3 +41,35 @@ jobs:
           name: Kurtflix 0.1.${{ github.run_number }}
           files: Kurtflix-0.1.${{ github.run_number }}.apk
           make_latest: true
+
+  # Pictures of the main screens with sample data, so the UI can be checked without a TV.
+  screenshots:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Render screens
+        run: gradle :app:testDebugUnitTest --tests 'com.kurtflix.tv.ScreenshotTest' --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: app/build/screenshots/*.png
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-report
+          path: app/build/reports/tests/

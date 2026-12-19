@@ -125,14 +125,34 @@ fun EpisodesScreen(
         return
     }
 
+    EpisodesContent(
+        series = series,
+        seasons = vm.seasons,
+        selectedSeason = vm.selectedSeason,
+        episodes = vm.episodes,
+        onSelectSeason = { vm.selectSeason(it) },
+        onPlay = onPlay,
+    )
+}
+
+/** Seasons + episodes layout, without loading logic (also used for screenshots). */
+@Composable
+fun EpisodesContent(
+    series: BaseItem,
+    seasons: List<BaseItem>,
+    selectedSeason: Int,
+    episodes: List<BaseItem>,
+    onSelectSeason: (Int) -> Unit,
+    onPlay: (BaseItem) -> Unit,
+) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val firstUnwatched = remember { FocusRequester() }
     var didFocus by remember { mutableStateOf(false) }
-    val targetIndex = vm.episodes.indexOfFirst { !(it.userData?.played ?: false) }.coerceAtLeast(0)
+    val targetIndex = episodes.indexOfFirst { !(it.userData?.played ?: false) }.coerceAtLeast(0)
 
-    LaunchedEffect(vm.episodes) {
-        if (!didFocus && vm.episodes.isNotEmpty()) {
+    LaunchedEffect(episodes) {
+        if (!didFocus && episodes.isNotEmpty()) {
             listState.scrollToItem(targetIndex)
             delay(80)
             runCatching { firstUnwatched.requestFocus() }
@@ -151,7 +171,7 @@ fun EpisodesScreen(
             LogoOrTitle(Images.logo(series), series.name, maxWidth = 260.dp, maxHeight = 90.dp, textStyle = KType.Title)
             Spacer(Modifier.height(10.dp))
             KText(
-                listOfNotNull(series.productionYear?.toString(), "${vm.seasons.size} Seasons").joinToString("  •  "),
+                listOfNotNull(series.productionYear?.toString(), "${seasons.size} Seasons").joinToString("  •  "),
                 KType.Meta,
             )
             Spacer(Modifier.height(22.dp))
@@ -159,12 +179,12 @@ fun EpisodesScreen(
                 Modifier.focusRestorer().focusGroup(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                vm.seasons.forEachIndexed { i, season ->
+                seasons.forEachIndexed { i, season ->
                     SeasonItem(
                         season = season,
-                        selected = i == vm.selectedSeason,
+                        selected = i == selectedSeason,
                         onFocus = {
-                            vm.selectSeason(i)
+                            onSelectSeason(i)
                             didFocus = true
                         },
                     )
@@ -174,7 +194,7 @@ fun EpisodesScreen(
 
         // ---- right: episodes
         Column(Modifier.weight(1f).fillMaxHeight().padding(top = 44.dp)) {
-            val season = vm.seasons.getOrNull(vm.selectedSeason)
+            val season = seasons.getOrNull(selectedSeason)
             KText(season?.name ?: "", KType.Title.copy(fontSize = KType.RowTitle.fontSize * 1.3f))
             Spacer(Modifier.height(14.dp))
             NoAutoScroll { LazyColumn(
@@ -183,7 +203,7 @@ fun EpisodesScreen(
                 contentPadding = PaddingValues(bottom = 200.dp, end = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                itemsIndexed(vm.episodes, key = { _, e -> e.id }) { i, ep ->
+                itemsIndexed(episodes, key = { _, e -> e.id }) { i, ep ->
                     EpisodeItem(
                         ep = ep,
                         onClick = { onPlay(ep) },

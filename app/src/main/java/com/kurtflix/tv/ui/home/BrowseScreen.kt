@@ -27,6 +27,7 @@ import com.kurtflix.tv.data.BaseItem
 import com.kurtflix.tv.ui.components.CenterMessage
 import com.kurtflix.tv.ui.components.HeroBillboard
 import com.kurtflix.tv.ui.components.MediaRow
+import com.kurtflix.tv.ui.components.MediaRowData
 import com.kurtflix.tv.ui.components.NoAutoScroll
 import com.kurtflix.tv.ui.components.PillButton
 import com.kurtflix.tv.ui.components.Section
@@ -50,8 +51,6 @@ fun BrowseScreen(
     val vm = viewModel(key = section.name) { BrowseViewModel(section) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshIfStale() }
 
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val playRequester = remember { FocusRequester() }
     val hero = vm.hero
 
@@ -80,6 +79,28 @@ fun BrowseScreen(
         return
     }
 
+    BrowseContent(
+        hero = hero,
+        rows = vm.rows,
+        onOpen = onOpen,
+        onPlay = onPlay,
+        playRequester = playRequester,
+        modifier = modifier,
+    )
+}
+
+/** The billboard and rows themselves, without any loading logic (also used for screenshots). */
+@Composable
+fun BrowseContent(
+    hero: BaseItem?,
+    rows: List<MediaRowData>,
+    onOpen: (BaseItem) -> Unit,
+    onPlay: (BaseItem) -> Unit,
+    playRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val heroOffset = if (hero != null) 1 else 0
 
     Box(modifier.fillMaxSize()) {
@@ -105,7 +126,7 @@ fun BrowseScreen(
                         )
                     }
                 }
-                itemsIndexed(vm.rows, key = { _, r -> r.title }) { index, row ->
+                itemsIndexed(rows, key = { _, r -> r.title }) { index, row ->
                     MediaRow(
                         row = row,
                         onOpen = onOpen,

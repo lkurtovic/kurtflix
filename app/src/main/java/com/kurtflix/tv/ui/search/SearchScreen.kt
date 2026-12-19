@@ -122,6 +122,36 @@ class SearchViewModel : ViewModel() {
 @Composable
 fun SearchScreen(onOpen: (BaseItem) -> Unit, modifier: Modifier = Modifier) {
     val vm = viewModel(key = "search") { SearchViewModel() }
+    SearchContent(
+        query = vm.query,
+        title = vm.title,
+        genres = vm.genres,
+        selectedGenre = vm.genre,
+        results = vm.results,
+        onKey = { vm.type(it) },
+        onBackspace = { vm.backspace() },
+        onClear = { vm.clear() },
+        onGenre = { vm.pickGenre(it) },
+        onOpen = onOpen,
+        modifier = modifier,
+    )
+}
+
+/** Keyboard, genres and results grid (also used for screenshots). */
+@Composable
+fun SearchContent(
+    query: String,
+    title: String,
+    genres: List<String>,
+    selectedGenre: String?,
+    results: List<BaseItem>,
+    onKey: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+    onGenre: (String) -> Unit,
+    onOpen: (BaseItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val firstKey = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         delay(120)
@@ -141,22 +171,22 @@ fun SearchScreen(onOpen: (BaseItem) -> Unit, modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.CenterStart,
             ) {
                 KText(
-                    if (vm.query.isEmpty()) "Search movies & shows" else vm.query,
+                    if (query.isEmpty()) "Search movies & shows" else query,
                     KType.Body,
-                    color = if (vm.query.isEmpty()) K.TextFaint else K.Text,
+                    color = if (query.isEmpty()) K.TextFaint else K.Text,
                     maxLines = 1,
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Keyboard(vm, firstKey)
+            Keyboard(firstKey, onKey, onBackspace, onClear)
             Spacer(Modifier.height(14.dp))
             LazyColumn(
                 Modifier.weight(1f).focusRestorer(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 40.dp),
             ) {
-                items(vm.genres, key = { it }) { g ->
-                    GenreItem(g, selected = g == vm.genre) { vm.pickGenre(g) }
+                items(genres, key = { it }) { g ->
+                    GenreItem(g, selected = g == selectedGenre) { onGenre(g) }
                 }
             }
         }
@@ -164,9 +194,9 @@ fun SearchScreen(onOpen: (BaseItem) -> Unit, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(30.dp))
 
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            KText(vm.title, KType.Title.copy(fontSize = KType.RowTitle.fontSize * 1.4f), maxLines = 1)
+            KText(title, KType.Title.copy(fontSize = KType.RowTitle.fontSize * 1.4f), maxLines = 1)
             Spacer(Modifier.height(14.dp))
-            if (vm.results.isEmpty() && vm.query.isNotBlank()) {
+            if (results.isEmpty() && query.isNotBlank()) {
                 KText("No matches yet. Try another word.", KType.Body, color = K.TextDim)
             }
             LazyVerticalGrid(
@@ -176,7 +206,7 @@ fun SearchScreen(onOpen: (BaseItem) -> Unit, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(vm.results, key = { it.id }) { item ->
+                items(results, key = { it.id }) { item ->
                     PosterTile(item) { onOpen(item) }
                 }
             }
@@ -185,13 +215,13 @@ fun SearchScreen(onOpen: (BaseItem) -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Keyboard(vm: SearchViewModel, firstKey: FocusRequester) {
+private fun Keyboard(firstKey: FocusRequester, onKey: (String) -> Unit, onBackspace: () -> Unit, onClear: () -> Unit) {
     val keys = ('a'..'z').map { it.toString() } + (1..9).map { it.toString() } + "0"
     Column(Modifier.focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            KeyButton(Modifier.weight(1f), icon = Icons.Outlined.SpaceBar) { vm.type(" ") }
-            KeyButton(Modifier.weight(1f), icon = Icons.Outlined.Backspace) { vm.backspace() }
-            KeyButton(Modifier.weight(1f), label = "Clear") { vm.clear() }
+            KeyButton(Modifier.weight(1f), icon = Icons.Outlined.SpaceBar) { onKey(" ") }
+            KeyButton(Modifier.weight(1f), icon = Icons.Outlined.Backspace) { onBackspace() }
+            KeyButton(Modifier.weight(1f), label = "Clear") { onClear() }
         }
         keys.chunked(6).forEachIndexed { r, rowKeys ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -200,7 +230,7 @@ private fun Keyboard(vm: SearchViewModel, firstKey: FocusRequester) {
                         Modifier.weight(1f),
                         label = k,
                         requester = if (r == 0 && c == 0) firstKey else null,
-                    ) { vm.type(k) }
+                    ) { onKey(k) }
                 }
             }
         }
