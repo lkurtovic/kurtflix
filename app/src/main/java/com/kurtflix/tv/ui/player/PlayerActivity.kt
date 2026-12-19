@@ -1,0 +1,259 @@
+package com.kurtflix.tv.ui.player
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.kurtflix.tv.KurtflixApp
+import com.kurtflix.tv.data.BaseItem
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * Full-screen video player built on Media3 (ExoPlayer).
+ *
+ * 1. Try to play the original file directly (best quality, no server work).
+ * 2. If the box can't decode it (e.g. an audio format it doesn't support),
+ *    ask Jellyfin to convert it on the fly (HLS transcoding) and continue.
+ * Jellyfin is told where you are every 10 s, so "Continue Watching" stays correct.
+ */
+class PlayerActivity : ComponentActivity() {
+
+    private val app get() = KurtflixApp.instance
+    private lateinit var playerView: PlayerView
+    private var player: ExoPlayer? = null
+
+    private var item: BaseItem? = null
+    private var mediaSourceId: String? = null
+    private var playSessionId = UUID.randomUUID().toString()
+    private var transcoding = false
+    private var reportJob: Job? = null
+    private var stoppedReported = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        playerView = PlayerView(this).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            keepScreenOn = true
+            setShowSubtitleButton(true)
+            setShowNextButton(false)
+            setShowPreviousButton(false)
+            controllerShowTimeoutMs = 4000
+            setBackgroundColor(android.graphics.Color.BLACK)
+        }
+        setContentView(playerView)
+
+        val itemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: return finish()
+        val fromStart = intent.getBooleanExtra(EXTRA_FROM_START, false)
+        load(itemId, fromStart)
+    }
+
+    private fun load(itemId: String, fromStart: Boolean) {
+        lifecycleScope.launch {
+            try {
+                val loaded = app.api.item(itemId)
+                item = loaded
+                mediaSourceId = loaded.mediaSources.firstOrNull()?.id ?: loaded.id
+                playSessionId = UUID.randomUUID().toString()
+                transcoding = false
+                stoppedReported = false
+                val startMs = if (fromStart) 0L else loaded.resumeTicks / 10_000
+                startPlayback(directUrl(loaded), startMs, loaded)
+            } catch (e: Exception) {
+                Toast.makeText(this@PlayerActivity, "Can't play: ${e.message}", Toast.LENGTH_LONG).show()
+                finish()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ URLs
+
+    private val session get() = app.sessions.current.value!!
+    private val base get() = session.serverUrl.trimEnd('/')
+
+    private fun directUrl(item: BaseItem): String =
+        "$base/Videos/${item.id}/stream?static=true" +
+            "&MediaSourceId=$mediaSourceId&DeviceId=${app.sessions.deviceId}" +
+            "&PlaySessionId=$playSessionId&api_key=${session.token}"
+
+    private fun transcodeUrl(item: BaseItem): String =
+        "$base/Videos/${item.id}/master.m3u8?MediaSourceId=$mediaSourceId" +
+            "&DeviceId=${app.sessions.deviceId}&PlaySessionId=$playSessionId" +
+            "&VideoCodec=hevc,h264&AudioCodec=aac,ac3,eac3&TranscodingMaxAudioChannels=6" +
+            "&MaxStreamingBitrate=120000000&SegmentContainer=mp4&api_key=${session.token}"
+
+    /** Subtitles stored as separate files next to the video (e.g. movie.en.srt). */
+    private fun externalSubtitles(item: BaseItem): List<MediaItem.SubtitleConfiguration> {
+        val streams = item.mediaSources.firstOrNull()?.mediaStreams ?: item.mediaStreams
+        return streams.filter { it.type == "Subtitle" && it.isExternal }.map { s ->
+            val url = "$base/Videos/${item.id}/$mediaSourceId/Subtitles/${s.index}/0/Stream.vtt?api_key=${session.token}"
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
+                .setMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage(s.language)
+                .setLabel(s.displayTitle ?: s.title ?: s.language)
+                .setSelectionFlags(if (s.isDefault || s.isForced) C.SELECTION_FLAG_DEFAULT else 0)
+                .build()
+        }
+    }
+
+    // ------------------------------------------------------------ playback
+
+    private fun startPlayback(url: String, startMs: Long, item: BaseItem) {
+        player?.release()
+        val renderers = DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+
+        val exo = ExoPlayer.Builder(this, renderers)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(10_000)
+            .build()
+        player = exo
+        playerView.player = exo
+
+        val mediaItem = MediaItem.Builder()
+            .setUri(url)
+            .setMediaId(item.id)
+            .apply {
+                if (url.contains(".m3u8")) setMimeType(MimeTypes.APPLICATION_M3U8)
+                setSubtitleConfigurations(externalSubtitles(item))
+            }
+            .build()
+
+        exo.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                if (!transcoding) {
+                    switchToTranscode(exo.currentPosition)
+                } else {
+                    Toast.makeText(this@PlayerActivity, "Playback error: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                // The file has sound, but none of its audio tracks can be decoded here → transcode.
+                val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (!transcoding && audio.isNotEmpty() && audio.none { it.isSupported }) {
+                    switchToTranscode(exo.currentPosition)
+                }
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) onEnded()
+            }
+        })
+
+        exo.setMediaItem(mediaItem, startMs)
+        exo.prepare()
+        exo.playWhenReady = true
+
+        lifecycleScope.launch {
+            app.api.reportStart(item.id, mediaSourceId, playSessionId, startMs, playMethod())
+        }
+        startReporting()
+    }
+
+    private fun playMethod() = if (transcoding) "Transcode" else "DirectPlay"
+
+    private fun switchToTranscode(positionMs: Long) {
+        val it = item ?: return
+        transcoding = true
+        Toast.makeText(this, "Converting on the server for this device…", Toast.LENGTH_SHORT).show()
+        startPlayback(transcodeUrl(it), positionMs, it)
+    }
+
+    private fun startReporting() {
+        reportJob?.cancel()
+        reportJob = lifecycleScope.launch {
+            while (isActive) {
+                delay(10_000)
+                val p = player ?: continue
+                val it = item ?: continue
+                app.api.reportProgress(it.id, mediaSourceId, playSessionId, p.currentPosition, !p.isPlaying, playMethod())
+            }
+        }
+    }
+
+    private fun reportStopped() {
+        if (stoppedReported) return
+        val it = item ?: return
+        val pos = player?.currentPosition ?: 0
+        stoppedReported = true
+        val sid = playSessionId
+        val msid = mediaSourceId
+        app.appScope.launch { app.api.reportStopped(it.id, msid, sid, pos) }
+    }
+
+    /** When an episode ends, continue with the next one. */
+    private fun onEnded() {
+        val current = item ?: return finish()
+        reportStopped()
+        if (!current.isEpisode || current.seriesId == null) return finish()
+        lifecycleScope.launch {
+            delay(800) // let the server mark the episode as watched
+            val next = runCatching { app.api.nextEpisodeFor(current.seriesId) }.getOrNull()
+            if (next != null && next.id != current.id) load(next.id, fromStart = true) else finish()
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Any remote button shows the controls first instead of acting blindly.
+        if (event.action == KeyEvent.ACTION_DOWN && !playerView.isControllerFullyVisible) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    player?.let { it.playWhenReady = !it.playWhenReady }
+                    playerView.showController()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    player?.seekBack(); playerView.showController(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    player?.seekForward(); playerView.showController(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    playerView.showController(); return true
+                }
+            }
+        }
+        return playerView.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        reportJob?.cancel()
+        reportStopped()
+        player?.release()
+        player = null
+        finish()
+    }
+
+    companion object {
+        private const val EXTRA_ITEM_ID = "item_id"
+        private const val EXTRA_FROM_START = "from_start"
+
+        fun start(context: Context, itemId: String, fromStart: Boolean = false) {
+            context.startActivity(
+                Intent(context, PlayerActivity::class.java)
+                    .putExtra(EXTRA_ITEM_ID, itemId)
+                    .putExtra(EXTRA_FROM_START, fromStart)
+            )
+        }
+    }
+}

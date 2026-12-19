@@ -1,0 +1,326 @@
+package com.kurtflix.tv.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+
+class ApiException(val code: Int, message: String) : Exception(message)
+
+/**
+ * A small hand-written client for the parts of the Jellyfin REST API Kurtflix needs.
+ * Every call runs on the IO thread and returns parsed Kotlin objects.
+ */
+class JellyfinApi(private val store: SessionStore) {
+
+    val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        coerceInputValues = true
+        isLenient = true
+    }
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    private val session get() = store.current.value
+
+    /** Fields we ask for in lists (kept light) and on the details page (everything). */
+    private val listFields = "Overview,Genres,ChildCount,DateCreated,MediaStreams"
+    private val detailFields = "Overview,Genres,ChildCount,DateCreated,People,Taglines,Studios,MediaSources,MediaStreams"
+
+    // ---------------------------------------------------------------- plumbing
+
+    private fun authHeader(token: String?): String {
+        val base = "MediaBrowser Client=\"Kurtflix\", Device=\"Android TV\", " +
+            "DeviceId=\"${store.deviceId}\", Version=\"0.1.0\""
+        return if (token != null) "$base, Token=\"$token\"" else base
+    }
+
+    private fun url(base: String, path: String, params: Map<String, Any?> = emptyMap()): HttpUrl {
+        val b = base.trimEnd('/').toHttpUrl().newBuilder().addPathSegments(path.trimStart('/'))
+        params.forEach { (k, v) -> if (v != null) b.addQueryParameter(k, v.toString()) }
+        return b.build()
+    }
+
+    private suspend fun send(
+        method: String,
+        url: HttpUrl,
+        body: String? = null,
+        token: String? = session?.token,
+    ): String = withContext(Dispatchers.IO) {
+        val reqBody = body?.toRequestBody("application/json".toMediaType())
+            ?: if (method == "POST") "".toRequestBody(null) else null
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", authHeader(token))
+            .header("Accept", "application/json")
+            .method(method, reqBody)
+            .build()
+        http.newCall(request).execute().use { resp ->
+            val text = resp.body?.string().orEmpty()
+            if (resp.code == 401 && token != null && token == session?.token) {
+                // The server no longer accepts this profile's token: back to "Who's watching?".
+                session?.let { store.forget(it.userId) }
+            }
+            if (!resp.isSuccessful) throw ApiException(resp.code, "HTTP ${resp.code}: ${text.take(200)}")
+            text
+        }
+    }
+
+    private fun requireSession(): Session =
+        session ?: throw IllegalStateException("Not signed in")
+
+    private suspend inline fun <reified T> get(path: String, params: Map<String, Any?> = emptyMap()): T {
+        val s = requireSession()
+        return json.decodeFromString(send("GET", url(s.serverUrl, path, params)))
+    }
+
+    private suspend fun items(params: Map<String, Any?>): List<BaseItem> {
+        val s = requireSession()
+        val all = mapOf(
+            "userId" to s.userId,
+            "fields" to listFields,
+            "enableUserData" to true,
+            "imageTypeLimit" to 1,
+            "enableImageTypes" to "Primary,Backdrop,Logo,Thumb",
+        ) + params
+        return get<ItemsResult>("Items", all).items
+    }
+
+    // ---------------------------------------------------------------- server & login
+
+    suspend fun publicInfo(serverUrl: String): PublicSystemInfo =
+        json.decodeFromString(send("GET", url(serverUrl, "System/Info/Public"), token = null))
+
+    suspend fun publicUsers(serverUrl: String): List<UserDto> =
+        json.decodeFromString(send("GET", url(serverUrl, "Users/Public"), token = null))
+
+    suspend fun authenticate(serverUrl: String, username: String, password: String): AuthResult {
+        val body = buildJsonObject {
+            put("Username", username)
+            put("Pw", password)
+        }.toString()
+        return json.decodeFromString(
+            send("POST", url(serverUrl, "Users/AuthenticateByName"), body, token = null)
+        )
+    }
+
+    // ---------------------------------------------------------------- home rows
+
+    suspend fun resume(limit: Int = 20) = items(
+        mapOf(
+            "filters" to "IsResumable",
+            "recursive" to true,
+            "includeItemTypes" to "Movie,Episode",
+            "sortBy" to "DatePlayed",
+            "sortOrder" to "Descending",
+            "limit" to limit,
+        )
+    )
+
+    suspend fun nextUp(limit: Int = 20): List<BaseItem> {
+        val s = requireSession()
+        return get<ItemsResult>(
+            "Shows/NextUp",
+            mapOf(
+                "userId" to s.userId,
+                "limit" to limit,
+                "fields" to listFields,
+                "enableUserData" to true,
+                "imageTypeLimit" to 1,
+            )
+        ).items
+    }
+
+    suspend fun latest(types: String, limit: Int = 24) = items(
+        mapOf(
+            "recursive" to true,
+            "includeItemTypes" to types,
+            "sortBy" to "DateCreated",
+            "sortOrder" to "Descending",
+            "limit" to limit,
+        )
+    )
+
+    suspend fun topRated(types: String, limit: Int = 24) = items(
+        mapOf(
+            "recursive" to true,
+            "includeItemTypes" to types,
+            "sortBy" to "CommunityRating",
+            "sortOrder" to "Descending",
+            "limit" to limit,
+        )
+    )
+
+    suspend fun favorites(types: String = "Movie,Series", limit: Int = 50) = items(
+        mapOf(
+            "recursive" to true,
+            "filters" to "IsFavorite",
+            "includeItemTypes" to types,
+            "sortBy" to "SortName",
+            "limit" to limit,
+        )
+    )
+
+    suspend fun byGenre(genre: String, types: String, limit: Int = 24) = items(
+        mapOf(
+            "recursive" to true,
+            "genres" to genre,
+            "includeItemTypes" to types,
+            "sortBy" to "Random",
+            "limit" to limit,
+        )
+    )
+
+    suspend fun random(types: String, limit: Int = 24, hasBackdrop: Boolean = false) = items(
+        buildMap {
+            put("recursive", true)
+            put("includeItemTypes", types)
+            put("sortBy", "Random")
+            put("limit", limit)
+            if (hasBackdrop) put("imageTypes", "Backdrop")
+        }
+    )
+
+    suspend fun search(term: String, limit: Int = 40) = items(
+        mapOf(
+            "recursive" to true,
+            "searchTerm" to term,
+            "includeItemTypes" to "Movie,Series",
+            "limit" to limit,
+        )
+    )
+
+    suspend fun genres(types: String): List<String> {
+        val s = requireSession()
+        return get<ItemsResult>(
+            "Genres",
+            mapOf(
+                "userId" to s.userId,
+                "includeItemTypes" to types,
+                "recursive" to true,
+                "sortBy" to "SortName",
+            )
+        ).items.map { it.name }
+    }
+
+    // ---------------------------------------------------------------- details
+
+    suspend fun item(id: String): BaseItem {
+        val s = requireSession()
+        return get<ItemsResult>(
+            "Items",
+            mapOf(
+                "userId" to s.userId,
+                "ids" to id,
+                "fields" to detailFields,
+                "enableUserData" to true,
+            )
+        ).items.firstOrNull() ?: throw ApiException(404, "Item not found")
+    }
+
+    suspend fun seasons(seriesId: String): List<BaseItem> {
+        val s = requireSession()
+        return get<ItemsResult>(
+            "Shows/$seriesId/Seasons",
+            mapOf("userId" to s.userId, "fields" to "ChildCount", "enableUserData" to true)
+        ).items
+    }
+
+    suspend fun episodes(seriesId: String, seasonId: String): List<BaseItem> {
+        val s = requireSession()
+        return get<ItemsResult>(
+            "Shows/$seriesId/Episodes",
+            mapOf(
+                "userId" to s.userId,
+                "seasonId" to seasonId,
+                "fields" to "Overview",
+                "enableUserData" to true,
+            )
+        ).items
+    }
+
+    /** The episode to start when pressing Play on a series. */
+    suspend fun nextEpisodeFor(seriesId: String): BaseItem? {
+        val s = requireSession()
+        val next = get<ItemsResult>(
+            "Shows/NextUp",
+            mapOf("userId" to s.userId, "seriesId" to seriesId, "limit" to 1, "enableUserData" to true)
+        ).items.firstOrNull()
+        if (next != null) return next
+        // Nothing in progress: start from the very first episode.
+        return get<ItemsResult>(
+            "Shows/$seriesId/Episodes",
+            mapOf("userId" to s.userId, "limit" to 1, "enableUserData" to true)
+        ).items.firstOrNull()
+    }
+
+    suspend fun similar(id: String, limit: Int = 16): List<BaseItem> {
+        val s = requireSession()
+        return get<ItemsResult>(
+            "Items/$id/Similar",
+            mapOf("userId" to s.userId, "limit" to limit, "fields" to listFields)
+        ).items
+    }
+
+    suspend fun setFavorite(id: String, favorite: Boolean) {
+        val s = requireSession()
+        val method = if (favorite) "POST" else "DELETE"
+        try {
+            // Jellyfin 10.9+
+            send(method, url(s.serverUrl, "UserFavoriteItems/$id", mapOf("userId" to s.userId)))
+        } catch (e: ApiException) {
+            if (e.code != 404) throw e
+            // Older servers
+            send(method, url(s.serverUrl, "Users/${s.userId}/FavoriteItems/$id"))
+        }
+    }
+
+    // ---------------------------------------------------------------- playback reporting
+
+    private suspend fun postSession(path: String, body: JsonObject) {
+        val s = requireSession()
+        runCatching { send("POST", url(s.serverUrl, path), body.toString()) }
+    }
+
+    suspend fun reportStart(itemId: String, mediaSourceId: String?, playSessionId: String, positionMs: Long, method: String) =
+        postSession("Sessions/Playing", buildJsonObject {
+            put("ItemId", itemId)
+            mediaSourceId?.let { put("MediaSourceId", it) }
+            put("PlaySessionId", playSessionId)
+            put("PositionTicks", positionMs * 10_000)
+            put("PlayMethod", method)
+            put("CanSeek", true)
+        })
+
+    suspend fun reportProgress(itemId: String, mediaSourceId: String?, playSessionId: String, positionMs: Long, paused: Boolean, method: String) =
+        postSession("Sessions/Playing/Progress", buildJsonObject {
+            put("ItemId", itemId)
+            mediaSourceId?.let { put("MediaSourceId", it) }
+            put("PlaySessionId", playSessionId)
+            put("PositionTicks", positionMs * 10_000)
+            put("IsPaused", paused)
+            put("PlayMethod", method)
+            put("CanSeek", true)
+        })
+
+    suspend fun reportStopped(itemId: String, mediaSourceId: String?, playSessionId: String, positionMs: Long) =
+        postSession("Sessions/Playing/Stopped", buildJsonObject {
+            put("ItemId", itemId)
+            mediaSourceId?.let { put("MediaSourceId", it) }
+            put("PlaySessionId", playSessionId)
+            put("PositionTicks", positionMs * 10_000)
+        })
+}
