@@ -57,7 +57,7 @@ class BrowseActivity : ComponentActivity() {
             }
         }
         adapter = PageAdapter(contentStartPx = 0, onOpen = ::open, onPlay = ::play)
-        page = pageList(adapter, topPaddingPx = dp(22))
+        page = pageList(adapter, topPaddingPx = dp(22), leftExit = { if (::rail.isInitialized) rail.entryView() else null })
         content.addView(page, frameLp(MATCH, MATCH))
         status = centerMessage("Loading…")
         content.addView(status, frameLp(MATCH, MATCH))

@@ -101,9 +101,36 @@ class PageAdapter(
     class RowHolder(val row: RowView) : RecyclerView.ViewHolder(row)
 }
 
+/**
+ * Vertical page list. RecyclerView does its own focus search, so this is where
+ * "Left" is kept inside the current row: if Left would jump to another row
+ * (e.g. from the billboard's Play to a card below), [leftExit] is used instead
+ * (the menu on Home).
+ */
+class PageRecyclerView(context: Context, private val leftExit: (() -> View?)?) : RecyclerView(context) {
+    override fun focusSearch(focused: View?, direction: Int): View? {
+        val next = super.focusSearch(focused, direction)
+        if (direction != View.FOCUS_LEFT || focused == null || leftExit == null) return next
+        if (next == null || (isInside(next) && !sameRow(focused, next))) return leftExit.invoke() ?: next
+        return next
+    }
+
+    private fun isInside(v: View): Boolean {
+        var p: Any? = v.parent
+        while (p is View) { if (p === this) return true; p = p.parent }
+        return false
+    }
+
+    private fun sameRow(a: View, b: View): Boolean {
+        val ra = android.graphics.Rect().also { a.getGlobalVisibleRect(it) }
+        val rb = android.graphics.Rect().also { b.getGlobalVisibleRect(it) }
+        return rb.bottom > ra.top && rb.top < ra.bottom
+    }
+}
+
 /** Creates the standard vertical page list used by Home, Details, etc. */
-fun Context.pageList(adapter: PageAdapter, topPaddingPx: Int): RecyclerView =
-    RecyclerView(this).apply {
+fun Context.pageList(adapter: PageAdapter, topPaddingPx: Int, leftExit: (() -> View?)? = null): RecyclerView =
+    PageRecyclerView(this, leftExit).apply {
         layoutManager = PinLayoutManager(context, RecyclerView.VERTICAL)
         this.adapter = adapter
         itemAnimator = null
