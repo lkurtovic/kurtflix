@@ -356,7 +356,7 @@ class HeroView(
 
     init {
         // Netflix-sized: ~70% of the screen high, from the menu almost to the right edge.
-        layoutParams = RecyclerView.LayoutParams(MATCH, dp(385)).apply { rightMargin = dp(18); bottomMargin = dp(34) }
+        layoutParams = RecyclerView.LayoutParams(MATCH, dp(398)).apply { rightMargin = dp(18); bottomMargin = dp(30) }
         background = ColorDrawable(Palette.SURFACE)
         roundCorners(dp(22).toFloat())
         foreground = rounded(Color.TRANSPARENT, dp(22).toFloat(), dp(1), 0x55FFFFFF)

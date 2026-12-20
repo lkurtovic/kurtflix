@@ -62,11 +62,11 @@ class BrowseActivity : ComponentActivity() {
             }
         }
         adapter = PageAdapter(contentStartPx = 0, onOpen = ::open, onPlay = ::play)
-        page = pageList(adapter, topPaddingPx = dp(40), leftExit = { if (::rail.isInitialized) rail.entryView() else null })
+        page = pageList(adapter, topPaddingPx = dp(30), leftExit = { if (::rail.isInitialized) rail.entryView() else null })
         content.addView(page, frameLp(MATCH, MATCH))
         status = centerMessage("Loading…")
         content.addView(status, frameLp(MATCH, MATCH))
-        root.addView(content, frameLp(MATCH, MATCH).margins(l = dp(RAIL_COLLAPSED_DP + 12)))
+        root.addView(content, frameLp(MATCH, MATCH).margins(l = dp(RAIL_COLLAPSED_DP + 6)))
 
         rail = NavRailView(this, session, onSelect = ::selectSection, onProfile = ::switchProfile)
         root.addView(rail, frameLp(dp(RAIL_COLLAPSED_DP), MATCH, Gravity.START))

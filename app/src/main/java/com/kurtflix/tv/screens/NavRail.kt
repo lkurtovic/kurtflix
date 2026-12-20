@@ -18,15 +18,16 @@ import com.kurtflix.tv.R
 import com.kurtflix.tv.data.Images
 import com.kurtflix.tv.data.Session
 
-enum class Section(val label: String, val icon: Int) {
-    Search("Search", R.drawable.ic_search),
-    Home("Home", R.drawable.ic_home),
-    Shows("Shows", R.drawable.ic_tv),
-    Movies("Movies", R.drawable.ic_movie),
-    MyList("My List", R.drawable.ic_bookmark),
+/** [always]: shown in the slim collapsed pill too (like Netflix: Search, Home, My List). */
+enum class Section(val label: String, val icon: Int, val always: Boolean) {
+    Search("Search", R.drawable.ic_search, true),
+    Home("Home", R.drawable.ic_home, true),
+    Shows("Shows", R.drawable.ic_tv, false),
+    Movies("Movies", R.drawable.ic_movie, false),
+    MyList("My List", R.drawable.ic_bookmark, true),
 }
 
-const val RAIL_COLLAPSED_DP = 84
+const val RAIL_COLLAPSED_DP = 64
 
 /**
  * Left menu. Collapsed: a slim pill of icons. As soon as focus enters it,
@@ -83,7 +84,7 @@ class NavRailView(
             background = focusedStates(rounded(Color.WHITE, dp(12).toFloat()), ColorDrawable(Color.TRANSPARENT))
             setOnClickListener { onProfile() }
         }
-        profileBox.addView(avatar(context, session, 36), linearLp(dp(36), dp(36)))
+        profileBox.addView(avatar(context, session, 30), linearLp(dp(30), dp(30)))
         profileTexts.orientation = LinearLayout.VERTICAL
         profileTexts.visibility = GONE
         profileTexts.addView(context.text(TextKind.Button, session.userName).apply {
@@ -94,11 +95,11 @@ class NavRailView(
         })
         profileTexts.isDuplicateParentStateEnabled = true
         profileBox.addView(profileTexts, linearLp(WRAP, WRAP).margins(l = dp(10), r = dp(10)))
-        addView(profileBox, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(22), t = dp(22)))
+        addView(profileBox, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(17), t = dp(22)))
 
         // ---- section pill
         pill.orientation = LinearLayout.VERTICAL
-        pill.setPadding(dp(6), dp(10), dp(6), dp(10))
+        pill.setPadding(dp(5), dp(8), dp(5), dp(8))
         pill.background = rounded(0x80222633.toInt(), dp(26).toFloat(), dp(1), 0x33FFFFFF)
         pill.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         Section.entries.forEach { section ->
@@ -107,7 +108,7 @@ class NavRailView(
                 gravity = Gravity.CENTER_VERTICAL
                 isFocusable = true
                 isClickable = true
-                setPadding(dp(10), 0, dp(14), 0)
+                setPadding(dp(8), 0, dp(8), 0)
                 background = focusedStates(rounded(Color.WHITE, dp(20).toFloat()), ColorDrawable(Color.TRANSPARENT))
                 setOnClickListener { onSelect(section) }
             }
@@ -117,25 +118,18 @@ class NavRailView(
                 imageTintList = colors
                 isDuplicateParentStateEnabled = true
                 tag = "icon"
-            }, linearLp(dp(22), dp(22)))
+            }, linearLp(dp(18), dp(18)))
             val label = context.text(TextKind.Button, section.label).apply {
                 setTextColor(colors)
                 isDuplicateParentStateEnabled = true
                 visibility = GONE
             }
             labels += label
-            row.addView(label, linearLp(WRAP, WRAP).margins(l = dp(14)))
-            pill.addView(row, linearLp(MATCH, dp(40)).margins(b = dp(4)))
+            row.addView(label, linearLp(WRAP, WRAP).margins(l = dp(16)))
+            pill.addView(row, linearLp(MATCH, dp(36)).margins(b = dp(2)))
             items[section] = row
         }
-        addView(pill, frameLp(WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START).margins(l = dp(16)))
-
-        // ---- brand mark
-        addView(context.text(TextKind.Title, "K").apply {
-            setTextColor(Palette.ACCENT)
-            typeface = Typeface.DEFAULT_BOLD
-            setShadowLayer(0f, 0f, 0f, 0)
-        }, frameLp(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).margins(l = dp(30), b = dp(22)))
+        addView(pill, frameLp(WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START).margins(l = dp(10)))
 
         refreshSelection()
     }
@@ -164,6 +158,9 @@ class NavRailView(
 
     private fun refreshSelection() {
         items.forEach { (section, row) ->
+            // Collapsed: only the always-on icons plus the page you're on. Open: everything.
+            row.visibility = if (expanded || section.always || section == selected) VISIBLE else GONE
+            row.setPadding(dp(if (expanded) 14 else 8), 0, dp(if (expanded) 22 else 8), 0)
             val icon = row.findViewWithTag<ImageView>("icon")
             val color = if (section == selected) Color.WHITE else 0xFFC9CCD6.toInt()
             if (!row.isFocused) icon.imageTintList = focusedColors(Palette.DARK_TEXT, color)
@@ -179,7 +176,9 @@ class NavRailView(
         expanded = value
         labels.forEach { it.visibility = if (value) VISIBLE else GONE }
         profileTexts.visibility = if (value) VISIBLE else GONE
-        pill.background = rounded(if (value) Palette.GLASS else 0x80222633.toInt(), dp(26).toFloat(), dp(1), 0x33FFFFFF)
+        pill.background = rounded(if (value) Palette.GLASS else 0x80222633.toInt(), dp(if (value) 22 else 24).toFloat(), dp(1), 0x33FFFFFF)
+        (pill.layoutParams as LayoutParams).width = if (value) dp(240) else WRAP
+        pill.setPadding(dp(if (value) 10 else 5), dp(if (value) 12 else 8), dp(if (value) 10 else 5), dp(if (value) 12 else 8))
         scrim.animate().alpha(if (value) 1f else 0f).setDuration(150).start()
         layoutParams = layoutParams.apply { width = if (value) dp(420) else dp(RAIL_COLLAPSED_DP) }
         refreshSelection()
