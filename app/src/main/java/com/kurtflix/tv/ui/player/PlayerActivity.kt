@@ -38,6 +38,8 @@ class PlayerActivity : ComponentActivity() {
 
     private val app get() = KurtflixApp.instance
     private lateinit var playerView: PlayerView
+    private lateinit var controls: PlayerControls
+    private var nextEpisode: BaseItem? = null
     private var player: ExoPlayer? = null
 
     private var item: BaseItem? = null
@@ -52,13 +54,14 @@ class PlayerActivity : ComponentActivity() {
         playerView = PlayerView(this).apply {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             keepScreenOn = true
-            setShowSubtitleButton(true)
-            setShowNextButton(false)
-            setShowPreviousButton(false)
-            controllerShowTimeoutMs = 4000
+            useController = false // our own Netflix-style controls are drawn on top
             setBackgroundColor(android.graphics.Color.BLACK)
         }
-        setContentView(playerView)
+        controls = PlayerControls(this, onBack = { finish() }, onNext = { playNext() })
+        setContentView(android.widget.FrameLayout(this).apply {
+            addView(playerView)
+            addView(controls, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        })
 
         val itemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: return finish()
         val fromStart = intent.getBooleanExtra(EXTRA_FROM_START, false)
@@ -74,6 +77,20 @@ class PlayerActivity : ComponentActivity() {
                 playSessionId = UUID.randomUUID().toString()
                 transcoding = false
                 stoppedReported = false
+                controls.setTitles(
+                    loaded.seriesName ?: loaded.name,
+                    if (loaded.isEpisode) "${loaded.episodeLabel?.replace(":", ": ") ?: ""} \"${loaded.name}\"" else null,
+                )
+                nextEpisode = null
+                controls.setHasNext(false)
+                if (loaded.isEpisode && loaded.seriesId != null && loaded.seasonId != null) {
+                    launch {
+                        val eps = runCatching { app.api.episodes(loaded.seriesId, loaded.seasonId) }.getOrDefault(emptyList())
+                        val i = eps.indexOfFirst { it.id == loaded.id }
+                        nextEpisode = eps.getOrNull(i + 1)
+                        controls.setHasNext(nextEpisode != null)
+                    }
+                }
                 val startMs = if (fromStart) 0L else loaded.resumeTicks / 10_000
                 startPlayback(directUrl(loaded), startMs, loaded)
             } catch (e: Exception) {
@@ -127,6 +144,8 @@ class PlayerActivity : ComponentActivity() {
             .build()
         player = exo
         playerView.player = exo
+        controls.player = exo
+        controls.show(focusPlay = true) // visible for a few seconds at the start, like Netflix
 
         val mediaItem = MediaItem.Builder()
             .setUri(url)
@@ -213,26 +232,14 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // Any remote button shows the controls first instead of acting blindly.
-        if (event.action == KeyEvent.ACTION_DOWN && !playerView.isControllerFullyVisible) {
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                    player?.let { it.playWhenReady = !it.playWhenReady }
-                    playerView.showController()
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    player?.seekBack(); playerView.showController(); return true
-                }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    player?.seekForward(); playerView.showController(); return true
-                }
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    playerView.showController(); return true
-                }
-            }
-        }
-        return playerView.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
+        if (controls.handleKey(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun playNext() {
+        val next = nextEpisode ?: return
+        reportStopped()
+        load(next.id, fromStart = true)
     }
 
     override fun onStop() {
