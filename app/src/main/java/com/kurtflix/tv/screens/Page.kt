@@ -435,7 +435,7 @@ class HeroView(
         if (hasFocusInside()) scheduleTrailer()
         backdrop.load(Images.backdrop(item)) {
             crossfade(600)
-            placeholderMemoryCacheKey(backdrop.result?.memoryCacheKey)   // crossfade from the previous picture
+            placeholder(backdrop.drawable)   // crossfade from the previous picture
         }
         // Warm up the next picture so the swap is instant.
         if (pool.size > 1) pool[(rotationIndex + 1) % pool.size].let { next ->

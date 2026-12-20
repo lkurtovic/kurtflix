@@ -240,7 +240,6 @@ class JellyfinApi(private val store: SessionStore) : Library {
             if (withBackdrop) put("imageTypes", "Backdrop")
         }
     )
-    )
 
     override suspend fun children(parentId: String): List<BaseItem> = items(
         mapOf(
