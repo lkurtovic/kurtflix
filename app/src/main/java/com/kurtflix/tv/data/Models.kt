@@ -142,6 +142,7 @@ data class BaseItem(
 ) {
     val isSeries get() = type == "Series"
     val isEpisode get() = type == "Episode"
+    val isCollection get() = type == "BoxSet"
     val isMovie get() = type == "Movie"
 
     /** Progress 0..1 for the red/purple bar under "Continue watching" cards. */

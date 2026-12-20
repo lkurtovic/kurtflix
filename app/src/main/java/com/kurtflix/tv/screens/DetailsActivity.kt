@@ -107,19 +107,31 @@ class DetailsActivity : ComponentActivity() {
         addView(buttons, linearLp(WRAP, WRAP).margins(t = dp(20)))
     }
 
+    private var collection: List<BaseItem> = emptyList()
+
     private fun load(focus: Boolean) {
         lifecycleScope.launch {
             try {
                 val loaded = library.item(itemId)
                 item = loaded
+                if (loaded.isCollection && collection.isEmpty())
+                    collection = runCatching { library.children(loaded.id) }.getOrDefault(emptyList())
                 favorite = loaded.userData?.isFavorite == true
-                nextEpisode = if (loaded.isSeries) runCatching { library.nextEpisodeFor(loaded.id) }.getOrNull() else null
+                nextEpisode = when {
+                    loaded.isSeries -> runCatching { library.nextEpisodeFor(loaded.id) }.getOrNull()
+                    loaded.isCollection -> collection.let { list ->
+                        list.firstOrNull { it.userData?.played != true } ?: list.firstOrNull()
+                    }
+                    else -> null
+                }
                 fillHeader(loaded)
                 status.visibility = View.GONE
                 if (adapter.itemCount == 0) {
-                    val similar = runCatching { library.similar(itemId) }.getOrDefault(emptyList())
+                    val similar = if (loaded.isCollection) emptyList()
+                        else runCatching { library.similar(itemId) }.getOrDefault(emptyList())
                     adapter.submit(buildList {
                         add(PageItem.Custom("header", header))
+                        if (collection.isNotEmpty()) add(PageItem.Row(RowData("In This Collection", collection)))
                         if (similar.isNotEmpty()) add(PageItem.Row(RowData("More Like This", similar)))
                     })
                 }
@@ -187,7 +199,7 @@ class DetailsActivity : ComponentActivity() {
         updateFavoriteButton()
     }
 
-    private fun playTarget(): BaseItem? = item?.let { if (it.isSeries) nextEpisode else it }
+    private fun playTarget(): BaseItem? = item?.let { if (it.isSeries || it.isCollection) nextEpisode else it }
 
     private fun updateFavoriteButton() {
         listButtonView.setButtonLabel(if (favorite) "In My List" else "Add to My List")

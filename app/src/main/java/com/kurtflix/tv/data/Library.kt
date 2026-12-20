@@ -12,6 +12,12 @@ interface Library {
     suspend fun favorites(types: String = "Movie,Series", limit: Int = 50): List<BaseItem>
     suspend fun byGenre(genre: String, types: String, limit: Int = 24, minYear: Int? = null): List<BaseItem>
     suspend fun random(types: String, limit: Int = 24, hasBackdrop: Boolean = false, minYear: Int? = null): List<BaseItem>
+    /** The user's libraries (Jellyfin "views"). */
+    suspend fun libraries(): List<BaseItem>
+    /** Everything in one library, newest release year first. */
+    suspend fun libraryItems(library: BaseItem, limit: Int = 60): List<BaseItem>
+    /** The films/shows inside a collection, in release order. */
+    suspend fun children(parentId: String): List<BaseItem>
     /** Anime: from a library with "anime" in its name, otherwise by the Anime genre. */
     suspend fun anime(limit: Int = 24, minYear: Int? = null): List<BaseItem>
     /** Trailer files stored next to the film; returns playable URLs. */

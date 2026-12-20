@@ -187,9 +187,44 @@ class JellyfinApi(private val store: SessionStore) : Library {
             "recursive" to true,
             "genres" to genre,
             "includeItemTypes" to types,
-            "sortBy" to "Random",
+            "sortBy" to "ProductionYear,PremiereDate,SortName",
+            "sortOrder" to "Descending,Descending,Ascending",
             "limit" to limit,
             "years" to years(minYear),
+        )
+    )
+
+    override suspend fun libraries(): List<BaseItem> {
+        val s = requireSession()
+        return runCatching {
+            get<ItemsResult>("UserViews", mapOf("userId" to s.userId)).items
+        }.recoverCatching {
+            get<ItemsResult>("Users/${s.userId}/Views").items
+        }.getOrDefault(emptyList())
+    }
+
+    override suspend fun libraryItems(library: BaseItem, limit: Int): List<BaseItem> = items(
+        mapOf(
+            "parentId" to library.id,
+            "recursive" to true,
+            "includeItemTypes" to when (library.collectionType) {
+                "movies" -> "Movie"
+                "tvshows" -> "Series"
+                "boxsets" -> "BoxSet"
+                "homevideos" -> "Video,Movie"
+                else -> "Movie,Series,BoxSet,Video"
+            },
+            "sortBy" to "ProductionYear,PremiereDate,SortName",
+            "sortOrder" to "Descending,Descending,Ascending",
+            "limit" to limit,
+        )
+    )
+
+    override suspend fun children(parentId: String): List<BaseItem> = items(
+        mapOf(
+            "parentId" to parentId,
+            "sortBy" to "ProductionYear,PremiereDate,SortName",
+            "sortOrder" to "Ascending",
         )
     )
 

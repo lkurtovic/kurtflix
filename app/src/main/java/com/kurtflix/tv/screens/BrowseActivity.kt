@@ -27,7 +27,15 @@ import kotlinx.coroutines.launch
 class BrowseActivity : ComponentActivity() {
 
     companion object {
-        const val HOME_MIN_YEAR = 2021
+        /** Home shows one row per library, in this order (names compared without accents/case). */
+        val LIBRARY_ORDER = listOf("anime", "shows", "filmovi", "collections", "domaci", "cartoons", "memories")
+
+        fun normalize(name: String) = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "").replace("đ", "d").replace("Đ", "D").lowercase().trim()
+
+        fun orderLibraries(libs: List<com.kurtflix.tv.data.BaseItem>) = libs.sortedBy { lib ->
+            LIBRARY_ORDER.indexOf(normalize(lib.name)).let { if (it < 0) Int.MAX_VALUE else it }
+        }
     }
 
     private val app get() = KurtflixApp.instance
@@ -209,8 +217,7 @@ class BrowseActivity : ComponentActivity() {
         suspend fun row(title: String, cw: Boolean = false, block: suspend () -> List<BaseItem>): RowData? =
             runCatching { RowData(title, block(), cw) }.getOrNull()
 
-        // Home only shows newer titles (older artwork looks bad on the billboard and rows).
-        val minYear = if (s == Section.Home) HOME_MIN_YEAR else null
+        val minYear: Int? = null
         val heroJob = async {
             if (s == Section.MyList) null
             else runCatching {
@@ -222,12 +229,8 @@ class BrowseActivity : ComponentActivity() {
             Section.Home -> listOf(
                 async { row("Continue Watching", cw = true) { library.resume() } },
                 async { row("Next Up", cw = true) { library.nextUp() } },
-                async { row("New Movies") { library.latest("Movie", minYear = minYear) } },
-                async { row("New Shows") { library.latest("Series", minYear = minYear) } },
-                async { row("Anime") { library.anime(minYear = minYear) } },
-                async { row("My List") { library.favorites() } },
-                async { row("Top Rated") { library.topRated("Movie,Series", minYear = minYear) } },
-            )
+            ) + orderLibraries(runCatching { library.libraries() }.getOrDefault(emptyList()))
+                .map { lib -> async { row(lib.name) { library.libraryItems(lib) } } }
             Section.Shows, Section.Movies -> listOf(
                 async { row("Recently Added") { library.latest(types) } },
                 async { row("Top Rated") { library.topRated(types) } },
@@ -240,7 +243,7 @@ class BrowseActivity : ComponentActivity() {
             Section.Search -> emptyList()
         }.awaitAll().filterNotNull()
 
-        val genreRows = if (s == Section.MyList) emptyList() else {
+        val genreRows = if (s == Section.MyList || s == Section.Home) emptyList() else {
             val genres = runCatching { library.genres(types) }.getOrDefault(emptyList())
                 .filter { s != Section.Home || !it.equals("Anime", ignoreCase = true) }
                 .shuffled()

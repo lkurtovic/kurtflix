@@ -29,4 +29,12 @@ object FakeLibrary : Library {
     override suspend fun setFavorite(id: String, favorite: Boolean) {}
     override suspend fun anime(limit: Int, minYear: Int?) = FakeData.shows
     override suspend fun trailerUrls(id: String) = emptyList<String>()
+    override suspend fun libraries() = listOf("Anime", "Shows", "Filmovi").mapIndexed { i, n ->
+        com.kurtflix.tv.data.BaseItem(id = "lib$i", name = n, type = "CollectionFolder")
+    }
+    override suspend fun libraryItems(library: com.kurtflix.tv.data.BaseItem, limit: Int) = when (library.name) {
+        "Shows", "Anime" -> FakeData.shows
+        else -> FakeData.recentlyAdded
+    }
+    override suspend fun children(parentId: String) = FakeData.recentlyAdded
 }
