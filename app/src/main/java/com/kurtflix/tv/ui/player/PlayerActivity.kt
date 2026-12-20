@@ -83,6 +83,7 @@ class PlayerActivity : ComponentActivity() {
                 controls.setTitles(
                     loaded.seriesName ?: loaded.name,
                     if (loaded.isEpisode) "${loaded.episodeLabel?.replace(":", ": ") ?: ""} \"${loaded.name}\"" else null,
+                    com.kurtflix.tv.data.Images.logo(loaded),
                 )
                 nextEpisode = null
                 controls.setHasNext(false)

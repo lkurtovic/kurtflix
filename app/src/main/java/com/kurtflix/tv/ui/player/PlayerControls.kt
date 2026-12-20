@@ -24,6 +24,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import coil.imageLoader
+import coil.load
 import coil.request.ImageRequest
 import coil.size.Size
 import com.kurtflix.tv.R
@@ -58,6 +59,10 @@ import java.util.Locale
  * Remote: with the controls hidden, OK pauses, Left/Right jump 10 s,
  * any other key shows the controls. Back hides them, a second Back leaves.
  */
+/** Distance of the controls from the screen edges (Netflix keeps them well inside). */
+private const val EDGE_L = 96
+private const val EDGE_R = 104
+
 class PlayerControls(
     context: Context,
     private val onBack: () -> Unit,
@@ -86,6 +91,17 @@ class PlayerControls(
     private val chips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val chipsScroll = HorizontalScrollView(context)
     private val preview = PreviewStrip(context)
+
+    // Shown while paused, like Netflix: the film's title artwork on the left.
+    private val pauseInfo = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; alpha = 0f }
+    private val pauseLogo = ImageView(context).apply {
+        adjustViewBounds = true
+        scaleType = ImageView.ScaleType.FIT_START
+        maxWidth = dp(360)
+        maxHeight = dp(130)
+    }
+    private val pauseTitle = context.text(TextKind.Display, maxLines = 2).apply { textSize = 34f }
+    private val pauseSub = context.text(TextKind.RowTitle).apply { setShadowLayer(8f, 0f, 2f, 0xCC000000.toInt()) }
     private val panel = FrameLayout(context)
 
     private var nextButton: View? = null
@@ -140,12 +156,18 @@ class PlayerControls(
         }
         topLeft.addView(topButtons, linearLp(WRAP, WRAP))
         topLeft.addView(topLabel, linearLp(WRAP, WRAP).margins(l = dp(10), t = dp(4)))
-        panel.addView(topLeft, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(44), t = dp(36)))
+        panel.addView(topLeft, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(EDGE_L - 10), t = dp(40)))
 
         // ---- top right title
         titles.addView(title)
         titles.addView(subtitle, linearLp(WRAP, WRAP).margins(t = dp(2)))
-        panel.addView(titles, frameLp(dp(420), WRAP, Gravity.TOP or Gravity.END).margins(r = dp(48), t = dp(40)))
+        panel.addView(titles, frameLp(dp(420), WRAP, Gravity.TOP or Gravity.END).margins(r = dp(EDGE_R), t = dp(44)))
+
+        // ---- title artwork while paused
+        pauseInfo.addView(pauseLogo, linearLp(WRAP, WRAP))
+        pauseInfo.addView(pauseTitle, linearLp(dp(520), WRAP))
+        pauseInfo.addView(pauseSub, linearLp(dp(520), WRAP).margins(t = dp(10)))
+        panel.addView(pauseInfo, frameLp(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).margins(l = dp(EDGE_L), t = dp(20)))
 
         // ---- seek preview frames (only while seeking)
         preview.visibility = GONE
@@ -161,7 +183,7 @@ class PlayerControls(
         playButton.apply {
             isFocusable = true
             isClickable = true
-            setPadding(dp(13), dp(13), dp(11), dp(13))   // big triangle, nudged right to look centred
+            setPadding(dp(11), dp(11), dp(9), dp(11))    // big triangle, nudged right to look centred
             // A real circle, the same size focused or not: nothing can be cut off.
             background = focusedStates(
                 GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) },
@@ -170,7 +192,7 @@ class PlayerControls(
             imageTintList = android.content.res.ColorStateList.valueOf(Palette.DARK_TEXT)
             setOnClickListener { togglePlay() }
         }
-        bottom.addView(playButton, linearLp(dp(60), dp(60)))
+        bottom.addView(playButton, linearLp(dp(48), dp(48)))
 
         val right = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         val barRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
@@ -179,15 +201,15 @@ class PlayerControls(
         bar.setOnKeyListener { _, keyCode, event -> onBarKey(keyCode, event) }
         barRow.addView(bar, linearLp(0, dp(28), 1f))
         barRow.addView(duration, linearLp(WRAP, WRAP).margins(l = dp(8)))
-        right.addView(barRow, linearLp(MATCH, dp(60)))
+        right.addView(barRow, linearLp(MATCH, dp(48)))
         chipsScroll.apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             addView(chips)
         }
         right.addView(chipsScroll, linearLp(MATCH, WRAP).margins(t = dp(4)))
-        bottom.addView(right, linearLp(0, WRAP, 1f).margins(l = dp(20)))
-        panel.addView(bottom, frameLp(MATCH, WRAP, Gravity.BOTTOM).margins(l = dp(44), r = dp(48), b = dp(30)))
+        bottom.addView(right, linearLp(0, WRAP, 1f).margins(l = dp(18)))
+        panel.addView(bottom, frameLp(MATCH, WRAP, Gravity.BOTTOM).margins(l = dp(EDGE_L), r = dp(EDGE_R), b = dp(30)))
 
         refreshPlayButton()
         hide()
@@ -213,10 +235,30 @@ class PlayerControls(
         nextButton?.visibility = if (hasNext) VISIBLE else GONE
     }
 
-    fun setTitles(main: String, secondary: String?) {
+    fun setTitles(main: String, secondary: String?, logoUrl: String? = null) {
         title.text = main
         subtitle.text = secondary ?: ""
         subtitle.visibility = if (secondary.isNullOrBlank()) GONE else VISIBLE
+        pauseTitle.text = main
+        pauseSub.text = secondary ?: ""
+        pauseSub.visibility = if (secondary.isNullOrBlank()) GONE else VISIBLE
+        if (logoUrl != null) {
+            pauseTitle.visibility = GONE
+            pauseLogo.visibility = VISIBLE
+            pauseLogo.load(logoUrl) {
+                listener(onError = { _, _ -> pauseLogo.visibility = GONE; pauseTitle.visibility = VISIBLE })
+            }
+        } else {
+            pauseLogo.visibility = GONE
+            pauseTitle.visibility = VISIBLE
+        }
+    }
+
+    /** The title artwork fades in while paused and out while playing or seeking. */
+    private fun refreshPauseInfo() {
+        val show = player?.isPlaying != true && scrubTarget < 0
+        pauseInfo.animate().cancel()
+        pauseInfo.animate().alpha(if (show) 1f else 0f).setDuration(if (show) 400 else 150).start()
     }
 
     // ---------------------------------------------------------------- trickplay
@@ -277,6 +319,7 @@ class PlayerControls(
         playButton.visibility = INVISIBLE
         chipsScroll.visibility = INVISIBLE
         preview.visibility = VISIBLE
+        refreshPauseInfo()
     }
 
     private fun endScrubLook() {
@@ -285,6 +328,7 @@ class PlayerControls(
         playButton.visibility = VISIBLE
         chipsScroll.visibility = VISIBLE
         preview.visibility = GONE
+        refreshPauseInfo()
     }
 
     // ---------------------------------------------------------------- show / hide
@@ -371,6 +415,7 @@ class PlayerControls(
     }
 
     private fun refreshPlayButton() {
+        refreshPauseInfo()
         playButton.setImageDrawable(context.icon(if (player?.isPlaying == true) R.drawable.ic_pause else R.drawable.ic_play))
     }
 
