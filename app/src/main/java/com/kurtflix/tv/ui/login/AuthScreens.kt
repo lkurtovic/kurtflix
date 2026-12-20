@@ -180,6 +180,7 @@ fun ProfilesScreen(serverUrl: String, onChangeServer: () -> Unit) {
                         userName = result.user.name,
                         token = result.accessToken,
                         avatarTag = result.user.primaryImageTag,
+                        deviceId = app.sessions.deviceIdFor(name),
                     )
                 )
             } catch (e: Exception) {
@@ -188,12 +189,28 @@ fun ProfilesScreen(serverUrl: String, onChangeServer: () -> Unit) {
         }
     }
 
-    fun pick(user: UserDto) {
-        val saved = app.sessions.savedSessions.firstOrNull { it.userId == user.id && it.serverUrl == serverUrl }
+    // Every profile that signed in on this box, plus the server's public users.
+    // (Users hidden from the Jellyfin login screen still show up once they've signed in here.)
+    var savedVersion by remember { mutableStateOf(0) }
+    val saved = remember(savedVersion) { app.sessions.savedSessions.filter { it.serverUrl == serverUrl } }
+    val profiles = remember(users, saved) {
+        val public = users.orEmpty()
+        saved.map { s -> ProfileEntry(s.userId, public.firstOrNull { it.id == s.userId }?.name ?: s.userName,
+                public.firstOrNull { it.id == s.userId }?.primaryImageTag ?: s.avatarTag, s, public.firstOrNull { it.id == s.userId }) } +
+            public.filter { u -> saved.none { it.userId == u.id } }.map { ProfileEntry(it.id, it.name, it.primaryImageTag, null, it) }
+    }
+    var managing by remember { mutableStateOf(false) }
+
+    fun pick(p: ProfileEntry) {
+        val user = p.user
         when {
-            saved != null -> app.sessions.activate(saved.copy(avatarTag = user.primaryImageTag, userName = user.name))
-            !user.hasPassword -> signIn(user.name, "") { error = it }
-            else -> askPasswordFor = user
+            managing -> if (p.saved != null) {
+                app.sessions.forget(p.id)
+                savedVersion++
+            }
+            p.saved != null -> app.sessions.activate(p.saved.copy(avatarTag = p.tag, userName = p.name))
+            user != null && !user.hasPassword -> signIn(user.name, "") { error = it }
+            user != null -> askPasswordFor = user
         }
     }
 
@@ -208,26 +225,45 @@ fun ProfilesScreen(serverUrl: String, onChangeServer: () -> Unit) {
         return
     }
 
+    // Back: leave manage mode, or go back to the profile you were on.
+    val last = saved.firstOrNull { it.userId == app.sessions.lastUserId }
+    androidx.activity.compose.BackHandler(enabled = managing || last != null) {
+        if (managing) managing = false else last?.let { app.sessions.activate(it) }
+    }
+
     val firstRequester = remember { FocusRequester() }
-    LaunchedEffect(users) { if (users != null) { delay(150); runCatching { firstRequester.requestFocus() } } }
+    val focusIndex = profiles.indexOfFirst { it.id == app.sessions.lastUserId }.coerceAtLeast(0)
+    LaunchedEffect(users, managing) { if (users != null) { delay(150); runCatching { firstRequester.requestFocus() } } }
 
     Box(Modifier.fillMaxSize().background(K.Background), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Brand()
             Spacer(Modifier.height(30.dp))
-            KText("Who's watching?", KType.Title.copy(fontSize = 30.sp))
+            KText(if (managing) "Manage Profiles" else "Who's watching?", KType.Title.copy(fontSize = 30.sp))
+            if (managing) {
+                Spacer(Modifier.height(8.dp))
+                KText("Choose a profile to sign it out of this TV", KType.Small, color = K.TextDim)
+            }
             Spacer(Modifier.height(30.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                users.orEmpty().forEachIndexed { i, user ->
+                profiles.forEachIndexed { i, p ->
                     ProfileTile(
-                        name = user.name,
-                        modifier = if (i == 0) Modifier.focusRequester(firstRequester) else Modifier,
-                        onClick = { pick(user) },
-                    ) { ProfileImage(serverUrl, user.id, user.primaryImageTag, user.name, 110.dp) }
+                        name = p.name,
+                        modifier = if (i == focusIndex) Modifier.focusRequester(firstRequester) else Modifier,
+                        onClick = { pick(p) },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            ProfileImage(serverUrl, p.id, p.tag, p.name, 110.dp)
+                            if (managing) Box(
+                                Modifier.size(110.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xB3000000)),
+                                contentAlignment = Alignment.Center,
+                            ) { KText(if (p.saved != null) "Sign out" else "—", KType.Button) }
+                        }
+                    }
                 }
-                ProfileTile(
-                    name = "Other user",
-                    modifier = if (users.isNullOrEmpty()) Modifier.focusRequester(firstRequester) else Modifier,
+                if (!managing) ProfileTile(
+                    name = "Add Profile",
+                    modifier = if (profiles.isEmpty()) Modifier.focusRequester(firstRequester) else Modifier,
                     onClick = { manual = true },
                 ) {
                     Box(
@@ -243,12 +279,23 @@ fun ProfilesScreen(serverUrl: String, onChangeServer: () -> Unit) {
                 KText(it, KType.Small, color = Color(0xFFFF7A90))
                 Spacer(Modifier.height(12.dp))
             }
-            PillButton("Change server", onClick = onChangeServer)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton(if (managing) "Done" else "Manage Profiles", onClick = { managing = !managing })
+                if (!managing) PillButton("Change server", onClick = onChangeServer)
+            }
             Spacer(Modifier.height(8.dp))
             KText(serverUrl, KType.Small, color = K.TextFaint)
         }
     }
 }
+
+private data class ProfileEntry(
+    val id: String,
+    val name: String,
+    val tag: String?,
+    val saved: Session?,
+    val user: UserDto?,
+)
 
 @Composable
 private fun ProfileTile(

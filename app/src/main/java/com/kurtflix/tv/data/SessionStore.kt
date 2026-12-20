@@ -16,6 +16,8 @@ data class Session(
     val userName: String,
     val token: String,
     val avatarTag: String? = null,
+    /** Device id this profile signed in with (one per profile, see SessionStore.deviceIdFor). */
+    val deviceId: String? = null,
 )
 
 /**
@@ -30,6 +32,15 @@ class SessionStore(context: Context) {
     val deviceId: String = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
         prefs.edit().putString("device_id", it).apply()
     }
+
+    /**
+     * Jellyfin keeps one sign-in per device id: signing in as a second user with the same id
+     * revokes the first user's token. So every profile gets its own id on this box.
+     */
+    fun deviceIdFor(userName: String) = "$deviceId-" + userName.trim().lowercase().hashCode().toUInt().toString(16)
+
+    /** The device id to send for the active profile. */
+    val activeDeviceId: String get() = _current.value?.deviceId ?: deviceId
 
     var serverUrl: String?
         get() = prefs.getString("server_url", null)
@@ -61,9 +72,13 @@ class SessionStore(context: Context) {
 
     /** Leave the profile picker without an active profile (tokens stay saved). */
     fun deactivate() {
-        prefs.edit().remove("current_user").apply()
+        val was = _current.value?.userId
+        prefs.edit().remove("current_user").apply { if (was != null) putString("last_user", was) }.apply()
         _current.value = null
     }
+
+    /** The profile used before "Switch profiles" (Back on the picker returns to it). */
+    val lastUserId: String? get() = prefs.getString("last_user", null)
 
     /** Sign the profile out completely and forget its token. */
     fun forget(userId: String) {

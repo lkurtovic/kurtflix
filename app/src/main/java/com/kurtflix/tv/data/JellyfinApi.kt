@@ -42,9 +42,9 @@ class JellyfinApi(private val store: SessionStore) : Library {
 
     // ---------------------------------------------------------------- plumbing
 
-    private fun authHeader(token: String?): String {
+    private fun authHeader(token: String?, deviceId: String): String {
         val base = "MediaBrowser Client=\"Kurtflix\", Device=\"Android TV\", " +
-            "DeviceId=\"${store.deviceId}\", Version=\"0.1.0\""
+            "DeviceId=\"$deviceId\", Version=\"0.1.0\""
         return if (token != null) "$base, Token=\"$token\"" else base
     }
 
@@ -59,12 +59,13 @@ class JellyfinApi(private val store: SessionStore) : Library {
         url: HttpUrl,
         body: String? = null,
         token: String? = session?.token,
+        deviceId: String = store.activeDeviceId,
     ): String = withContext(Dispatchers.IO) {
         val reqBody = body?.toRequestBody("application/json".toMediaType())
             ?: if (method == "POST") "".toRequestBody(null) else null
         val request = Request.Builder()
             .url(url)
-            .header("Authorization", authHeader(token))
+            .header("Authorization", authHeader(token, deviceId))
             .header("Accept", "application/json")
             .method(method, reqBody)
             .build()
@@ -115,7 +116,7 @@ class JellyfinApi(private val store: SessionStore) : Library {
             put("Pw", password)
         }.toString()
         return json.decodeFromString(
-            send("POST", url(serverUrl, "Users/AuthenticateByName"), body, token = null)
+            send("POST", url(serverUrl, "Users/AuthenticateByName"), body, token = null, deviceId = store.deviceIdFor(username))
         )
     }
 

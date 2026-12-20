@@ -109,12 +109,12 @@ class PlayerActivity : ComponentActivity() {
 
     private fun directUrl(item: BaseItem): String =
         "$base/Videos/${item.id}/stream?static=true" +
-            "&MediaSourceId=$mediaSourceId&DeviceId=${app.sessions.deviceId}" +
+            "&MediaSourceId=$mediaSourceId&DeviceId=${app.sessions.activeDeviceId}" +
             "&PlaySessionId=$playSessionId&api_key=${session.token}"
 
     private fun transcodeUrl(item: BaseItem): String =
         "$base/Videos/${item.id}/master.m3u8?MediaSourceId=$mediaSourceId" +
-            "&DeviceId=${app.sessions.deviceId}&PlaySessionId=$playSessionId" +
+            "&DeviceId=${app.sessions.activeDeviceId}&PlaySessionId=$playSessionId" +
             "&VideoCodec=hevc,h264&AudioCodec=aac,ac3,eac3&TranscodingMaxAudioChannels=6" +
             "&MaxStreamingBitrate=120000000&SegmentContainer=mp4&api_key=${session.token}"
 
