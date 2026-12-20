@@ -19,7 +19,26 @@ data class TrackRef(val group: Tracks.Group, val index: Int) {
     fun same(other: TrackRef?) = other != null && other.group.mediaTrackGroup == group.mediaTrackGroup && other.index == index
 }
 
-data class AudioOption(val ref: TrackRef, val lang: String?, val original: Boolean, val described: Boolean, val label: String, val shortLabel: String)
+data class AudioOption(
+    val ref: TrackRef?,          // the player's track; null if this box can't decode it (server converts)
+    val serverIndex: Int?,       // Jellyfin's stream index
+    val lang: String?, val original: Boolean, val described: Boolean,
+    val label: String, val shortLabel: String, val channels: Int,
+)
+
+/** Jellyfin's view of a sound track. */
+data class ServerAudio(val index: Int, val language: String?, val title: String?, val channels: Int?, val isDefault: Boolean, val external: Boolean = false)
+
+/** Set by the player for the video that is playing. */
+object AudioSource {
+    var streams: List<ServerAudio> = emptyList()
+    /** Jellyfin stream index while the server converts; null while playing the file directly. */
+    var transcodingIndex: Int? = null
+    /** Restart through the server with this sound track (keeps the position). */
+    var onSwitch: ((serverIndex: Int) -> Unit)? = null
+    /** Subtitle language to re-select after such a restart (null = off). */
+    var pendingSub: Pair<String?, Boolean>? = null
+}
 data class SubOption(val ref: TrackRef, val lang: String?, val forced: Boolean, val cc: Boolean, val label: String, val added: Boolean = false)
 
 /** "English with Croatian Subtitles" style shortcut shown on the control bar. */
@@ -40,21 +59,57 @@ object TrackLanguages {
             ?.replaceFirstChar { it.uppercase() }
     }
 
+    /**
+     * Sound tracks. The list comes from Jellyfin (it knows every track in the file), so a
+     * track this box can't decode itself (e.g. DTS) still shows up: picking it makes the
+     * server convert it (see AudioSource.onSwitch). Without server info: what the player sees.
+     */
     fun audioOptions(p: Player): List<AudioOption> {
-        val refs = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-            .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { TrackRef(g, it) } }
-        val originalRef = refs.firstOrNull { it.format.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0 } ?: refs.firstOrNull()
-        return refs.mapIndexed { i, r ->
-            val f = r.format
-            val lang = norm(f.language)
-            val described = f.roleFlags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0 ||
-                f.label?.contains("descri", ignoreCase = true) == true
-            val original = r === originalRef
-            val base = name(f.language) ?: f.label?.takeIf { it.isNotBlank() } ?: if (refs.size == 1) "Original" else "Audio ${i + 1}"
-            val short = base + (if (original && base != "Original") " [Original]" else "") + (if (described) " - Audio Description" else "")
-            val ch = when { f.channelCount >= 8 -> " (7.1)"; f.channelCount >= 6 -> " (5.1)"; else -> "" }
-            AudioOption(r, lang, original, described, short + ch, short)
+        val exoRefs = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+            .flatMap { g -> (0 until g.length).map { TrackRef(g, it) } }
+        val server = AudioSource.streams
+        if (server.isEmpty()) {
+            val refs = exoRefs.filter { it.group.isTrackSupported(it.index) }
+            val originalRef = refs.firstOrNull { it.format.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0 } ?: refs.firstOrNull()
+            return refs.mapIndexed { i, r ->
+                val f = r.format
+                option(r, null, f.language, f.label, f.channelCount, r === originalRef,
+                    f.roleFlags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0, i, refs.size)
+            }
         }
+        val originalIdx = (server.firstOrNull { it.isDefault } ?: server.first { !it.external }.let { it }).index
+        var inside = 0
+        return server.mapIndexed { i, s ->
+            // Playing the file directly, the player's n-th sound track is Jellyfin's n-th one
+            // inside the file. A separate sound file (.mka) always goes through the server.
+            val exo = if (AudioSource.transcodingIndex == null && !s.external)
+                exoRefs.getOrNull(inside)?.takeIf { it.group.isTrackSupported(it.index) } else null
+            if (!s.external) inside++
+            option(exo, s.index, s.language, s.title?.takeIf { !s.external }, s.channels ?: exo?.format?.channelCount ?: 2,
+                s.index == originalIdx, false, i, server.size)
+        }
+    }
+
+    private fun option(ref: TrackRef?, serverIndex: Int?, language: String?, title: String?, channels: Int,
+                       original: Boolean, describedFlag: Boolean, i: Int, count: Int): AudioOption {
+        val described = describedFlag || title?.contains("descri", ignoreCase = true) == true
+        val base = name(language) ?: title?.takeIf { it.isNotBlank() } ?: if (count == 1) "Original" else "Audio ${i + 1}"
+        val short = base + (if (original && base != "Original") " [Original]" else "") + (if (described) " - Audio Description" else "")
+        val ch = when { channels >= 8 -> " (7.1)"; channels >= 6 -> " (5.1)"; else -> "" }
+        return AudioOption(ref, serverIndex, norm(language), original, described, short + ch, short, channels)
+    }
+
+    /** The sound track playing now. */
+    fun currentAudio(p: Player): AudioOption? {
+        val opts = audioOptions(p)
+        AudioSource.transcodingIndex?.let { idx -> return opts.firstOrNull { it.serverIndex == idx } }
+        val sel = selectedAudio(p) ?: return null
+        return opts.firstOrNull { it.ref?.same(sel) == true }
+    }
+
+    fun isCurrent(p: Player, a: AudioOption): Boolean {
+        val c = currentAudio(p) ?: return false
+        return if (a.serverIndex != null) c.serverIndex == a.serverIndex else c.ref?.same(a.ref) == true
     }
 
     fun subtitleOptions(p: Player): List<SubOption> =
@@ -96,7 +151,7 @@ object TrackLanguages {
         // One track per language: the original one if it's English/Croatian, else the one with most channels.
         val audios = audioOptions(p).filter { !it.described && it.lang in setOf("en", "hr") }
             .groupBy { it.lang }.values
-            .map { same -> same.firstOrNull { it.original } ?: same.maxBy { it.ref.format.channelCount } }
+            .map { same -> same.firstOrNull { it.original } ?: same.maxBy { it.channels } }
             .sortedBy { if (it.original) 0 else if (it.lang == "en") 1 else 2 }
         fun withSubs(a: AudioOption, s: SubOption) =
             if (s.lang == a.lang) "${a.shortLabel} with Subtitles" else "${a.shortLabel} with ${name(s.lang)} Subtitles"
@@ -112,13 +167,34 @@ object TrackLanguages {
     }
 
     fun isActive(p: Player, preset: Preset): Boolean {
-        val a = selectedAudio(p); val s = selectedSub(p)
-        return preset.audio.ref.same(a) && (if (preset.sub == null) s == null else preset.sub.ref.same(s))
+        val s = selectedSub(p)
+        return isCurrent(p, preset.audio) && (if (preset.sub == null) s == null else preset.sub.ref.same(s))
     }
 
-    fun selectAudio(p: Player, a: AudioOption) {
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-            .setOverrideForType(TrackSelectionOverride(a.ref.group.mediaTrackGroup, a.ref.index)).build()
+    /** Returns false when the switch restarts playback through the server. */
+    fun selectAudio(p: Player, a: AudioOption): Boolean {
+        if (isCurrent(p, a)) return true
+        val ref = a.ref
+        if (ref != null && AudioSource.transcodingIndex == null) {
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                .setOverrideForType(TrackSelectionOverride(ref.group.mediaTrackGroup, ref.index)).build()
+            return true
+        }
+        val idx = a.serverIndex ?: return true
+        val sub = subtitleOptions(p).firstOrNull { it.ref.same(selectedSub(p)) }
+        AudioSource.pendingSub = sub?.lang to (sub?.added == true)
+        AudioSource.onSwitch?.invoke(idx)
+        return false
+    }
+
+    /** After a restart through the server: turn the same subtitle language back on. */
+    fun applyPendingSub(p: Player) {
+        val (lang, added) = AudioSource.pendingSub ?: return
+        val subs = subtitleOptions(p)
+        if (lang != null && subs.isEmpty()) return            // tracks not there yet
+        AudioSource.pendingSub = null
+        val pick = subs.filter { it.lang == lang && !it.forced }.minByOrNull { if (it.added == added) 0 else 1 }
+        selectSub(p, pick)
     }
 
     fun selectSub(p: Player, s: SubOption?) {
@@ -130,8 +206,8 @@ object TrackLanguages {
     }
 
     fun apply(p: Player, preset: Preset) {
-        selectAudio(p, preset.audio)
-        selectSub(p, preset.sub)
+        if (selectAudio(p, preset.audio)) selectSub(p, preset.sub)
+        else AudioSource.pendingSub = preset.sub?.lang to (preset.sub?.added == true)
     }
 }
 

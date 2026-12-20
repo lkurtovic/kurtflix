@@ -80,6 +80,14 @@ class PlayerActivity : ComponentActivity() {
                 playSessionId = UUID.randomUUID().toString()
                 transcoding = false
                 stoppedReported = false
+                val streams = loaded.mediaSources.firstOrNull()?.mediaStreams?.takeIf { it.isNotEmpty() } ?: loaded.mediaStreams
+                // Sound inside the video plus sound files next to it (e.g. Film.hr.mka).
+                AudioSource.streams = streams.filter { it.type == "Audio" }
+                    .sortedBy { if (it.isExternal) 1 else 0 }
+                    .map { ServerAudio(it.index, it.language, it.title ?: it.displayTitle, it.channels, it.isDefault && !it.isExternal, it.isExternal) }
+                AudioSource.transcodingIndex = null
+                AudioSource.pendingSub = null
+                AudioSource.onSwitch = { idx -> switchToTranscode(player?.currentPosition ?: 0L, idx) }
                 controls.setTitles(
                     loaded.seriesName ?: loaded.name,
                     if (loaded.isEpisode) "${loaded.episodeLabel?.replace(":", ": ") ?: ""} \"${loaded.name}\"" else null,
@@ -116,8 +124,9 @@ class PlayerActivity : ComponentActivity() {
             "&MediaSourceId=$mediaSourceId&DeviceId=${app.sessions.activeDeviceId}" +
             "&PlaySessionId=$playSessionId&api_key=${session.token}"
 
-    private fun transcodeUrl(item: BaseItem): String =
+    private fun transcodeUrl(item: BaseItem, audioIndex: Int?): String =
         "$base/Videos/${item.id}/master.m3u8?MediaSourceId=$mediaSourceId" +
+            (if (audioIndex != null) "&AudioStreamIndex=$audioIndex" else "") +
             "&DeviceId=${app.sessions.activeDeviceId}&PlaySessionId=$playSessionId" +
             "&VideoCodec=hevc,h264&AudioCodec=aac,ac3,eac3&TranscodingMaxAudioChannels=6" +
             "&MaxStreamingBitrate=120000000&SegmentContainer=mp4&api_key=${session.token}"
@@ -133,13 +142,18 @@ class PlayerActivity : ComponentActivity() {
         if (!::controls.isInitialized || !controls.isShowing) sub.setBottomPaddingFraction(0.09f)
     }
 
-    /** Subtitles stored as separate files next to the video (e.g. movie.en.srt). */
+    /**
+     * Subtitles stored as separate files next to the video (e.g. movie.en.srt). While the
+     * server converts the video, the subtitles inside the file are fetched separately too
+     * (text ones; picture subtitles can't be sent this way).
+     */
     private fun externalSubtitles(item: BaseItem): List<MediaItem.SubtitleConfiguration> {
         val streams = item.mediaSources.firstOrNull()?.mediaStreams ?: item.mediaStreams
-        return streams.filter { it.type == "Subtitle" && it.isExternal }.map { s ->
+        val pictureCodecs = setOf("pgssub", "pgs", "dvdsub", "dvbsub", "vobsub", "hdmv_pgs_subtitle", "dvd_subtitle")
+        return streams.filter { it.type == "Subtitle" && (it.isExternal || (transcoding && it.codec?.lowercase() !in pictureCodecs)) }.map { s ->
             val url = "$base/Videos/${item.id}/$mediaSourceId/Subtitles/${s.index}/0/Stream.vtt?api_key=${session.token}"
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
-                .setId("file-${s.index}")   // marks it as a subtitle file next to the video
+                .setId(if (s.isExternal) "file-${s.index}" else "emb-${s.index}")   // "file-" = a subtitle file next to the video
                 .setMimeType(MimeTypes.TEXT_VTT)
                 .setLanguage(s.language)
                 .setLabel(s.displayTitle ?: s.title ?: s.language)
@@ -208,11 +222,17 @@ class PlayerActivity : ComponentActivity() {
 
     private fun playMethod() = if (transcoding) "Transcode" else "DirectPlay"
 
-    private fun switchToTranscode(positionMs: Long) {
+    /** Play through the server (it converts what this box can't decode), keeping the position. */
+    private fun switchToTranscode(positionMs: Long, audioIndex: Int? = null) {
         val it = item ?: return
         transcoding = true
+        val idx = audioIndex ?: (AudioSource.streams.firstOrNull { s -> s.isDefault } ?: AudioSource.streams.firstOrNull())?.index
+        AudioSource.transcodingIndex = idx ?: -1
+        reportStopped()
+        stoppedReported = false
+        playSessionId = UUID.randomUUID().toString()
         Toast.makeText(this, "Converting on the server for this device…", Toast.LENGTH_SHORT).show()
-        startPlayback(transcodeUrl(it), positionMs, it)
+        startPlayback(transcodeUrl(it, idx), positionMs, it)
     }
 
     private fun startReporting() {

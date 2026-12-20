@@ -129,7 +129,10 @@ class PlayerControls(
             refreshPlayButton()
             if (isPlaying) scheduleHide() else { removeCallbacks(hideRunnable); show() }
         }
-        override fun onTracksChanged(tracks: Tracks) = rebuildChips()
+        override fun onTracksChanged(tracks: Tracks) {
+            player?.let { TrackLanguages.applyPendingSub(it) }
+            rebuildChips()
+        }
     }
 
     init {
@@ -583,7 +586,6 @@ class PlayerControls(
         val focusedTag = (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.isFocused }?.tag
         list.removeAllViews()
         val selSub = TrackLanguages.selectedSub(p)
-        val selAudio = TrackLanguages.selectedAudio(p)
         var toFocus: View? = null
 
         list.addView(header("Subtitles"))
@@ -597,7 +599,7 @@ class PlayerControls(
         }
         list.addView(header("Audio").apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(28) })
         TrackLanguages.audioOptions(p).forEachIndexed { i, a ->
-            list.addView(listRow(a.label, a.ref.same(selAudio), "audio-$i") { TrackLanguages.selectAudio(p, a) })
+            list.addView(listRow(a.label, TrackLanguages.isCurrent(p, a), "audio-$i") { TrackLanguages.selectAudio(p, a) })
         }
         val keep = focusedTag?.let { t -> (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.tag == t } }
         (keep ?: if (focusSelected) toFocus else null)?.requestFocus()
