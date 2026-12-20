@@ -90,6 +90,7 @@ class BrowseActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.check(this, lifecycleScope)
         if (firstResume) { firstResume = false; return }
         refreshChangingRows()
     }

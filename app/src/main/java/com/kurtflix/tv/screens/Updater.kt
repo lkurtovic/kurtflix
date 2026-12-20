@@ -26,14 +26,18 @@ import java.io.File
  */
 object Updater {
     private const val LATEST = "https://api.github.com/repos/lkurtovic/kurtflix/releases/latest"
-    private var checkedThisRun = false
+    private var lastCheck = 0L
+    private var dialogOpen = false
     private val http = OkHttpClient()
 
     private data class Release(val build: Int, val name: String, val apkUrl: String)
 
     fun check(activity: Activity, scope: LifecycleCoroutineScope) {
-        if (checkedThisRun || Build.FINGERPRINT == "robolectric") return
-        checkedThisRun = true
+        // On start and whenever the app comes back to the front, at most every 10 minutes
+        // (Android TV keeps apps paused in the background instead of closing them).
+        val now = System.currentTimeMillis()
+        if (Build.FINGERPRINT == "robolectric" || dialogOpen || now - lastCheck < 10 * 60_000) return
+        lastCheck = now
         scope.launch {
             val release = runCatching { fetchLatest() }.getOrNull() ?: return@launch
             val current = currentBuild(activity)
@@ -61,11 +65,13 @@ object Updater {
     }
 
     private fun offer(activity: Activity, scope: LifecycleCoroutineScope, release: Release) {
+        dialogOpen = true
         AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("New Kurtflix version ${release.name}")
             .setMessage("Download and install it now?")
             .setPositiveButton("Update") { _, _ -> download(activity, scope, release) }
             .setNegativeButton("Later", null)
+            .setOnDismissListener { dialogOpen = false }
             .show()
             .getButton(AlertDialog.BUTTON_POSITIVE)?.requestFocus()
     }
