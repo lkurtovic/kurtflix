@@ -64,11 +64,49 @@ class RowRecyclerView(context: Context) : RecyclerView(context) {
     }
 
     override fun requestChildFocus(child: View?, focused: View?) {
+        val oldPos = lastFocusedPosition
+        val hadFocus = hasFocus()
+        val oldPicture = (findViewHolderForAdapterPosition(oldPos)?.itemView as? CardView)?.wideImage?.drawable
         super.requestChildFocus(child, focused)
         if (child != null) {
             val pos = getChildAdapterPosition(child)
-            if (pos != NO_POSITION) lastFocusedPosition = pos
+            if (pos != NO_POSITION) {
+                lastFocusedPosition = pos
+                if (hadFocus && pos != oldPos && kotlin.math.abs(pos - oldPos) == 1) animateStep(pos, pos - oldPos, oldPicture)
+            }
         }
+    }
+
+    /**
+     * Netflix's small movement when stepping along a row: the big picture cross-fades
+     * and the cards on the right slide one place instead of jumping there.
+     * Runs right after the new layout, as a short translation back to 0.
+     */
+    private fun animateStep(newPos: Int, dir: Int, oldPicture: android.graphics.drawable.Drawable?) {
+        val shift = (resources.displayMetrics.density * (CardSize.POSTER + CardSize.GAP)).toInt()
+        viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                viewTreeObserver.removeOnPreDrawListener(this)
+                for (i in 0 until childCount) {
+                    val c = getChildAt(i)
+                    val p = getChildAdapterPosition(c)
+                    c.animate().cancel()
+                    c.translationX = 0f
+                    c.alpha = 1f
+                    when {
+                        p == newPos -> (c as? CardView)?.crossfadeFrom(oldPicture)
+                        p < newPos -> Unit                                   // the card you passed just peeks out
+                        dir < 0 && p == newPos + 1 -> { c.alpha = 0f; c.animate().alpha(1f).setDuration(170).start() }
+                        else -> {
+                            c.translationX = (if (dir > 0) shift else -shift).toFloat()
+                            c.animate().translationX(0f).setDuration(190)
+                                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+                        }
+                    }
+                }
+                return true
+            }
+        })
     }
 
     override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {

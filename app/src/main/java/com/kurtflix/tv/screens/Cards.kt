@@ -184,6 +184,18 @@ class CardView(context: Context) : FrameLayout(context) {
     }
 
     /** No grow/shrink animation, like Netflix: the focused card is simply wide. */
+    /**
+     * Netflix-style change of the big picture: the previous picture fades out over the
+     * new one (~0.18 s), so moving along a row feels like motion, not a jump.
+     */
+    fun crossfadeFrom(previous: android.graphics.drawable.Drawable?) {
+        val d = previous?.constantState?.newDrawable()?.mutate() ?: return
+        val ghost = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageDrawable(d) }
+        wide.addView(ghost, 1, frameLp(MATCH, MATCH))
+        ghost.animate().alpha(0f).setDuration(190).setInterpolator(android.view.animation.DecelerateInterpolator())
+            .withEndAction { wide.removeView(ghost) }.start()
+    }
+
     fun setFocusedLook(focused: Boolean) {
         layoutParams.width = dp(if (focused) CardSize.WIDE else CardSize.POSTER)
         wide.alpha = 1f

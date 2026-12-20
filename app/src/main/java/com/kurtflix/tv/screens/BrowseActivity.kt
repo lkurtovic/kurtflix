@@ -58,7 +58,13 @@ class BrowseActivity : ComponentActivity() {
         HeroView.trailerSource = { id -> library.trailerUrls(id) }
         val session = app.sessions.current.value ?: return goToProfiles()
 
-        val root = FrameLayout(this).apply { setBackgroundColor(Palette.BG) }
+        // Like Netflix: a lighter black at the top fading to pure black by the first row.
+        val root = FrameLayout(this).apply {
+            background = gradient(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                0xFF2C2C31.toInt(), 0xFF161618.toInt(), 0xFF050505.toInt(), 0xFF000000.toInt(),
+            )
+        }
         // Pressing Left only moves along the same row; from the first item of a row
         // (or the billboard's Play) it opens the menu instead of jumping to another row.
         val content = object : FrameLayout(this) {

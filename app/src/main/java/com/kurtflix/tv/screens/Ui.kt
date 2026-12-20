@@ -23,7 +23,7 @@ import androidx.core.content.ContextCompat
 
 /** Colours shared by all screens. */
 object Palette {
-    const val BG = 0xFF0B0D12.toInt()
+    const val BG = 0xFF0C0C0D.toInt()
     const val SURFACE = 0xFF161A22.toInt()
     const val SURFACE_HIGH = 0xFF232836.toInt()
     const val GLASS = 0xF01C2030.toInt()

@@ -28,6 +28,8 @@ enum class Section(val label: String, val icon: Int, val always: Boolean) {
 }
 
 const val RAIL_COLLAPSED_DP = 64
+/** Solid menu colour (Netflix's menu isn't see-through). */
+const val RAIL_COLOR = 0xFF26272C.toInt()
 
 /**
  * Left menu. Collapsed: a slim pill of icons. As soon as focus enters it,
@@ -100,7 +102,7 @@ class NavRailView(
         // ---- section pill
         pill.orientation = LinearLayout.VERTICAL
         pill.setPadding(dp(5), dp(8), dp(5), dp(8))
-        pill.background = rounded(0x80222633.toInt(), dp(26).toFloat(), dp(1), 0x33FFFFFF)
+        pill.background = rounded(RAIL_COLOR, dp(14).toFloat(), dp(1), 0x26FFFFFF)
         pill.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         Section.entries.forEach { section ->
             val row = LinearLayout(context).apply {
@@ -109,7 +111,7 @@ class NavRailView(
                 isFocusable = true
                 isClickable = true
                 setPadding(dp(8), 0, dp(8), 0)
-                background = focusedStates(rounded(Color.WHITE, dp(20).toFloat()), ColorDrawable(Color.TRANSPARENT))
+                background = focusedStates(rounded(Color.WHITE, dp(9).toFloat()), ColorDrawable(Color.TRANSPARENT))
                 setOnClickListener { onSelect(section) }
             }
             val colors = focusedColors(Palette.DARK_TEXT, 0xFFC9CCD6.toInt())
@@ -176,7 +178,7 @@ class NavRailView(
         expanded = value
         labels.forEach { it.visibility = if (value) VISIBLE else GONE }
         profileTexts.visibility = if (value) VISIBLE else GONE
-        pill.background = rounded(if (value) Palette.GLASS else 0x80222633.toInt(), dp(if (value) 22 else 24).toFloat(), dp(1), 0x33FFFFFF)
+        pill.background = rounded(RAIL_COLOR, dp(14).toFloat(), dp(1), 0x26FFFFFF)
         (pill.layoutParams as LayoutParams).width = if (value) dp(240) else WRAP
         pill.setPadding(dp(if (value) 10 else 5), dp(if (value) 12 else 8), dp(if (value) 10 else 5), dp(if (value) 12 else 8))
         scrim.animate().alpha(if (value) 1f else 0f).setDuration(150).start()
