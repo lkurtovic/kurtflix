@@ -7,11 +7,15 @@ package com.kurtflix.tv.data
 interface Library {
     suspend fun resume(limit: Int = 20): List<BaseItem>
     suspend fun nextUp(limit: Int = 20): List<BaseItem>
-    suspend fun latest(types: String, limit: Int = 24): List<BaseItem>
-    suspend fun topRated(types: String, limit: Int = 24): List<BaseItem>
+    suspend fun latest(types: String, limit: Int = 24, minYear: Int? = null): List<BaseItem>
+    suspend fun topRated(types: String, limit: Int = 24, minYear: Int? = null): List<BaseItem>
     suspend fun favorites(types: String = "Movie,Series", limit: Int = 50): List<BaseItem>
-    suspend fun byGenre(genre: String, types: String, limit: Int = 24): List<BaseItem>
-    suspend fun random(types: String, limit: Int = 24, hasBackdrop: Boolean = false): List<BaseItem>
+    suspend fun byGenre(genre: String, types: String, limit: Int = 24, minYear: Int? = null): List<BaseItem>
+    suspend fun random(types: String, limit: Int = 24, hasBackdrop: Boolean = false, minYear: Int? = null): List<BaseItem>
+    /** Anime: from a library with "anime" in its name, otherwise by the Anime genre. */
+    suspend fun anime(limit: Int = 24, minYear: Int? = null): List<BaseItem>
+    /** Trailer files stored next to the film; returns playable URLs. */
+    suspend fun trailerUrls(id: String): List<String>
     suspend fun search(term: String, limit: Int = 40): List<BaseItem>
     suspend fun genres(types: String): List<String>
     suspend fun item(id: String): BaseItem

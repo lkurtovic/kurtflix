@@ -1,5 +1,8 @@
 package com.kurtflix.tv.screens
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -239,6 +242,118 @@ class HeroView(
     private val badges = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
     private var current: BaseItem? = null
 
+    companion object {
+        /** Where trailer URLs come from (set by BrowseActivity). Empty list = no local trailer. */
+        var trailerSource: (suspend (String) -> List<String>)? = null
+        private const val TRAILER_DELAY_MS = 3_000L
+        private val trailerCache = mutableMapOf<String, String?>()
+    }
+
+    // ---- trailer: starts 3 s after the billboard gets focus, stops as soon as focus leaves.
+    private var trailerView: androidx.media3.ui.PlayerView? = null
+    private var player: androidx.media3.exoplayer.ExoPlayer? = null
+    private var scope: kotlinx.coroutines.CoroutineScope? = null
+    private var trailerJob: kotlinx.coroutines.Job? = null
+    private val focusWatcher = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, now ->
+        if (hasFocusInside(now)) scheduleTrailer() else stopTrailer()
+    }
+
+    private fun hasFocusInside(v: View? = findFocus()): Boolean {
+        var p: View? = v
+        while (p != null) {
+            if (p === this) return true
+            p = p.parent as? View
+        }
+        return false
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        scope = kotlinx.coroutines.MainScope()
+        viewTreeObserver.addOnGlobalFocusChangeListener(focusWatcher)
+    }
+
+    override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnGlobalFocusChangeListener(focusWatcher)
+        stopTrailer(fade = false)
+        scope?.cancel()
+        scope = null
+        super.onDetachedFromWindow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) stopTrailer(fade = false) else if (hasFocusInside()) scheduleTrailer()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) stopTrailer(fade = false) else if (hasFocusInside()) scheduleTrailer()
+    }
+
+    private fun scheduleTrailer() {
+        if (trailerJob?.isActive == true || player != null) return
+        val item = current ?: return
+        val source = trailerSource ?: return
+        val sc = scope ?: return
+        trailerJob = sc.launch {
+            kotlinx.coroutines.delay(TRAILER_DELAY_MS)
+            val url = if (trailerCache.containsKey(item.id)) trailerCache[item.id]
+            else runCatching { source(item.id).firstOrNull() }.getOrNull().also { trailerCache[item.id] = it }
+            if (url != null && current?.id == item.id && hasFocusInside() && hasWindowFocus()) startTrailer(url)
+        }
+    }
+
+    private fun startTrailer(url: String) {
+        val view = trailerView ?: (android.view.LayoutInflater.from(context)
+            .inflate(R.layout.hero_trailer, this, false) as androidx.media3.ui.PlayerView).also {
+            addView(it, 1, frameLp(MATCH, MATCH))   // above the still image, under the shading
+            trailerView = it
+        }
+        val selector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context).apply {
+            parameters = buildUponParameters().setMaxVideoSize(1920, 1080).build()
+        }
+        val p = androidx.media3.exoplayer.ExoPlayer.Builder(context).setTrackSelector(selector).build()
+        player = p
+        view.player = p
+        p.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onRenderedFirstFrame() {
+                view.animate().alpha(1f).setDuration(700).start()
+                overview.animate().alpha(0f).setDuration(500).start()
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == androidx.media3.common.Player.STATE_ENDED) stopTrailer()
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                stopTrailer(fade = false)
+            }
+        })
+        p.setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
+        p.prepare()
+        p.playWhenReady = true
+    }
+
+    private fun stopTrailer(fade: Boolean = true) {
+        trailerJob?.cancel()
+        trailerJob = null
+        val p = player ?: return
+        player = null
+        val view = trailerView
+        overview.animate().alpha(1f).setDuration(300).start()
+        if (fade && view != null) {
+            p.volume = 0f
+            view.animate().alpha(0f).setDuration(500).withEndAction {
+                view.player = null
+                p.release()
+            }.start()
+        } else {
+            view?.animate()?.cancel()
+            view?.alpha = 0f
+            view?.player = null
+            p.release()
+        }
+    }
+
     init {
         // Netflix-sized: ~70% of the screen high, from the menu almost to the right edge.
         layoutParams = RecyclerView.LayoutParams(MATCH, dp(385)).apply { rightMargin = dp(18); bottomMargin = dp(34) }
@@ -275,7 +390,9 @@ class HeroView(
     }
 
     fun bind(item: BaseItem) {
+        if (current?.id != item.id) stopTrailer(fade = false)
         current = item
+        if (hasFocusInside()) scheduleTrailer()
         backdrop.load(Images.backdrop(item)) { crossfade(200) }
         val logoUrl = Images.logo(item)
         titleText.text = item.name

@@ -146,23 +146,29 @@ class JellyfinApi(private val store: SessionStore) : Library {
         ).items
     }
 
-    override suspend fun latest(types: String, limit: Int): List<BaseItem> = items(
+    /** "2021,2022,...,next year" for Jellyfin's years filter. */
+    private fun years(minYear: Int?): String? =
+        minYear?.let { (it..java.time.Year.now().value + 1).joinToString(",") }
+
+    override suspend fun latest(types: String, limit: Int, minYear: Int?): List<BaseItem> = items(
         mapOf(
             "recursive" to true,
             "includeItemTypes" to types,
             "sortBy" to "DateCreated",
             "sortOrder" to "Descending",
             "limit" to limit,
+            "years" to years(minYear),
         )
     )
 
-    override suspend fun topRated(types: String, limit: Int): List<BaseItem> = items(
+    override suspend fun topRated(types: String, limit: Int, minYear: Int?): List<BaseItem> = items(
         mapOf(
             "recursive" to true,
             "includeItemTypes" to types,
             "sortBy" to "CommunityRating",
             "sortOrder" to "Descending",
             "limit" to limit,
+            "years" to years(minYear),
         )
     )
 
@@ -176,23 +182,57 @@ class JellyfinApi(private val store: SessionStore) : Library {
         )
     )
 
-    override suspend fun byGenre(genre: String, types: String, limit: Int): List<BaseItem> = items(
+    override suspend fun byGenre(genre: String, types: String, limit: Int, minYear: Int?): List<BaseItem> = items(
         mapOf(
             "recursive" to true,
             "genres" to genre,
             "includeItemTypes" to types,
             "sortBy" to "Random",
             "limit" to limit,
+            "years" to years(minYear),
         )
     )
 
-    override suspend fun random(types: String, limit: Int, hasBackdrop: Boolean): List<BaseItem> = items(
+    override suspend fun anime(limit: Int, minYear: Int?): List<BaseItem> {
+        val s = requireSession()
+        val library = runCatching {
+            get<ItemsResult>("UserViews", mapOf("userId" to s.userId)).items
+        }.recoverCatching {
+            get<ItemsResult>("Users/${s.userId}/Views").items   // servers older than 10.9
+        }.getOrDefault(emptyList()).firstOrNull { it.name.contains("anime", ignoreCase = true) }
+        return if (library != null) items(
+            mapOf(
+                "parentId" to library.id,
+                "recursive" to true,
+                "includeItemTypes" to "Series,Movie",
+                "sortBy" to "DateCreated",
+                "sortOrder" to "Descending",
+                "limit" to limit,
+                "years" to years(minYear),
+            )
+        ) else byGenre("Anime", "Series,Movie", limit, minYear)
+    }
+
+    override suspend fun trailerUrls(id: String): List<String> {
+        val s = requireSession()
+        val trailers: List<BaseItem> = try {
+            json.decodeFromString(send("GET", url(s.serverUrl, "Items/$id/LocalTrailers", mapOf("userId" to s.userId))))
+        } catch (e: ApiException) {
+            if (e.code != 404) throw e
+            json.decodeFromString(send("GET", url(s.serverUrl, "Users/${s.userId}/Items/$id/LocalTrailers")))
+        }
+        val base = s.serverUrl.trimEnd('/')
+        return trailers.map { "$base/Videos/${it.id}/stream?static=true&api_key=${s.token}" }
+    }
+
+    override suspend fun random(types: String, limit: Int, hasBackdrop: Boolean, minYear: Int?): List<BaseItem> = items(
         buildMap {
             put("recursive", true)
             put("includeItemTypes", types)
             put("sortBy", "Random")
             put("limit", limit)
             if (hasBackdrop) put("imageTypes", "Backdrop")
+            years(minYear)?.let { put("years", it) }
         }
     )
 

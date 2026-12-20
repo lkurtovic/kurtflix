@@ -13,11 +13,11 @@ object FakeLibrary : Library {
 
     override suspend fun resume(limit: Int) = FakeData.continueWatching
     override suspend fun nextUp(limit: Int) = listOf(FakeData.nextUp)
-    override suspend fun latest(types: String, limit: Int) = if (types == "Series") FakeData.shows else FakeData.recentlyAdded
-    override suspend fun topRated(types: String, limit: Int) = FakeData.topRated
+    override suspend fun latest(types: String, limit: Int, minYear: Int?) = if (types == "Series") FakeData.shows else FakeData.recentlyAdded
+    override suspend fun topRated(types: String, limit: Int, minYear: Int?) = FakeData.topRated
     override suspend fun favorites(types: String, limit: Int) = FakeData.topRated.take(4)
-    override suspend fun byGenre(genre: String, types: String, limit: Int) = FakeData.mystery
-    override suspend fun random(types: String, limit: Int, hasBackdrop: Boolean) =
+    override suspend fun byGenre(genre: String, types: String, limit: Int, minYear: Int?) = FakeData.mystery
+    override suspend fun random(types: String, limit: Int, hasBackdrop: Boolean, minYear: Int?) =
         if (hasBackdrop) listOf(FakeData.hero) else FakeData.searchResults
     override suspend fun search(term: String, limit: Int) = FakeData.searchResults
     override suspend fun genres(types: String) = FakeData.genres
@@ -27,4 +27,6 @@ object FakeLibrary : Library {
     override suspend fun nextEpisodeFor(seriesId: String) = FakeData.lanternEpisodes[2]
     override suspend fun similar(id: String, limit: Int) = FakeData.recentlyAdded
     override suspend fun setFavorite(id: String, favorite: Boolean) {}
+    override suspend fun anime(limit: Int, minYear: Int?) = FakeData.shows
+    override suspend fun trailerUrls(id: String) = emptyList<String>()
 }

@@ -100,6 +100,7 @@ data class BaseItem(
     @SerialName("Id") val id: String,
     @SerialName("Name") val name: String = "",
     @SerialName("Type") val type: String = "",              // Movie, Series, Season, Episode, BoxSet...
+    @SerialName("CollectionType") val collectionType: String? = null, // for libraries: movies, tvshows...
     @SerialName("Overview") val overview: String? = null,
     @SerialName("Taglines") val taglines: List<String> = emptyList(),
     @SerialName("ProductionYear") val productionYear: Int? = null,
