@@ -159,7 +159,23 @@ class PlayerControls(
         bottom.addView(right, linearLp(0, WRAP, 1f).margins(l = dp(20)))
         panel.addView(bottom, frameLp(MATCH, WRAP, Gravity.BOTTOM).margins(l = dp(44), r = dp(48), b = dp(30)))
 
+        refreshPlayButton()
         hide()
+    }
+
+    // The small caption ("BACK", "RESTART"...) follows whichever top button has focus.
+    private val focusWatcher = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, now ->
+        topLabel.text = if (now != null && now.parent === topButtons) now.tag as? String ?: "" else ""
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnGlobalFocusChangeListener(focusWatcher)
+    }
+
+    override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnGlobalFocusChangeListener(focusWatcher)
+        super.onDetachedFromWindow()
     }
 
     fun setHasNext(hasNext: Boolean) {
@@ -234,7 +250,7 @@ class PlayerControls(
             background = focusedStates(rounded(0x33FFFFFF, dp(24).toFloat()), ColorDrawable(Color.TRANSPARENT))
             imageTintList = focusedColors(Color.WHITE, 0xCCFFFFFF.toInt())
             setOnClickListener { onClick() }
-            setOnFocusChangeListener { _, has -> if (has) topLabel.text = label else if (!topButtons.hasFocus()) topLabel.text = "" }
+            tag = label
             layoutParams = linearLp(dp(48), dp(48)).margins(r = dp(18))
         }
 
