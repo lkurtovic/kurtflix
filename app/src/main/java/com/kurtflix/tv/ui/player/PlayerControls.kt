@@ -318,6 +318,7 @@ class PlayerControls(
 
     /** Called by the activity for every remote key. Returns true if handled here. */
     fun handleKey(event: KeyEvent): Boolean {
+        handleOverlayKey(event)?.let { return it }
         if (event.action != KeyEvent.ACTION_DOWN) return false
         val code = event.keyCode
         if (code == KeyEvent.KEYCODE_BACK) {
@@ -417,69 +418,235 @@ class PlayerControls(
     }
 
     // ---------------------------------------------------------------- audio / subtitle chips
+    //
+    // Like Netflix: the bar offers a few shortcuts (original sound, with Croatian or
+    // English subtitles, English/Croatian dubs), then "Other…" with every track,
+    // then ⚙ for the subtitle size and look.
 
-    private fun languageName(code: String?): String? {
-        if (code.isNullOrBlank() || code == "und") return null
-        return Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).takeIf { it.isNotBlank() }
-            ?.replaceFirstChar { it.uppercase() }
-    }
+    /** The player re-applies SubtitleLook when the user changes it under ⚙. */
+    var onSubtitleLookChanged: (() -> Unit)? = null
+
+    private var overlay: View? = null
+    private var overlayOpener: View? = null
+    private var trackList: LinearLayout? = null
 
     private fun rebuildChips() {
         val p = player ?: return
-        val hadFocus = chips.hasFocus()
+        val focusedIndex = (0 until chips.childCount).firstOrNull { chips.getChildAt(it).isFocused }
         chips.removeAllViews()
-        val groups = p.currentTracks.groups
-        val audio = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        val text = groups.filter { it.type == C.TRACK_TYPE_TEXT }
-
-        audio.forEach { g ->
-            for (i in 0 until g.length) {
-                if (!g.isTrackSupported(i)) continue
-                val f = g.getTrackFormat(i)
-                val name = languageName(f.language) ?: f.label ?: "Audio ${chips.childCount + 1}"
-                val extra = when (f.channelCount) { 8 -> " 7.1"; 6 -> " 5.1"; else -> "" }
-                addChip(name + extra, g.isTrackSelected(i)) {
-                    p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                        .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
-                        .build()
-                }
-            }
+        val presets = TrackLanguages.presets(p)
+        var anyActive = false
+        presets.forEach { preset ->
+            val active = TrackLanguages.isActive(p, preset)
+            anyActive = anyActive || active
+            addChip(preset.label, active) { TrackLanguages.apply(p, preset) }
         }
-        if (text.isNotEmpty()) {
-            if (chips.childCount > 0) chips.addView(View(context).apply { setBackgroundColor(0x55FFFFFF) }, linearLp(dp(1), dp(22)).margins(l = dp(4), r = dp(12)))
-            val subsOn = text.any { g -> (0 until g.length).any { g.isTrackSelected(it) } }
-            addChip("Subtitles off", !subsOn) {
-                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-            }
-            text.forEach { g ->
-                for (i in 0 until g.length) {
-                    if (!g.isTrackSupported(i)) continue
-                    val f = g.getTrackFormat(i)
-                    val name = (languageName(f.language) ?: f.label ?: "Subtitles") + " subtitles"
-                    addChip(name, g.isTrackSelected(i)) {
-                        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
-                            .build()
-                    }
-                }
-            }
+        val hasChoice = TrackLanguages.audioOptions(p).size > 1 || TrackLanguages.subtitleOptions(p).isNotEmpty()
+        if (hasChoice || presets.isEmpty()) {
+            addChip("Other…", !anyActive && presets.isNotEmpty()) { openTrackPanel(it) }
         }
-        if (hadFocus) chips.getChildAt(0)?.requestFocus()
+        val gear = ImageView(context).apply {
+            setImageDrawable(context.icon(R.drawable.ic_settings))
+            isFocusable = true
+            isClickable = true
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = focusedStates(
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) },
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x40FFFFFF) },
+            )
+            imageTintList = focusedColors(Palette.DARK_TEXT, Color.WHITE)
+            setOnClickListener { openSubtitleSettings(this) }
+        }
+        chips.addView(gear, linearLp(dp(36), dp(36)))
+        focusedIndex?.let { chips.getChildAt(it.coerceAtMost(chips.childCount - 1))?.requestFocus() }
+        if (trackList != null) fillTrackList()
     }
 
-    private fun addChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    private fun addChip(label: String, selected: Boolean, onClick: (View) -> Unit) {
         val chip = context.text(TextKind.Button, (if (selected) "✓  " else "") + label).apply {
             isFocusable = true
             isClickable = true
             textSize = 13f
-            setPadding(dp(16), dp(7), dp(16), dp(7))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             background = focusedStates(rounded(Color.WHITE, dp(20).toFloat()), rounded(if (selected) 0x66FFFFFF else 0x40FFFFFF, dp(20).toFloat()))
             setTextColor(focusedColors(Palette.DARK_TEXT, Color.WHITE))
-            setOnClickListener { onClick() }
+            setOnClickListener { onClick(it) }
         }
         chips.addView(chip, linearLp(WRAP, WRAP).margins(r = dp(10)))
+    }
+
+    // ---------------------------------------------------------------- overlays
+
+    private fun openOverlay(view: View, opener: View) {
+        closeOverlay(restore = false)
+        overlayOpener = opener
+        overlay = view
+        hide()
+        addView(view, frameLp(MATCH, MATCH))
+    }
+
+    private fun closeOverlay(restore: Boolean = true) {
+        val v = overlay ?: return
+        removeView(v)
+        overlay = null
+        trackList = null
+        if (restore) {
+            show()
+            // The chip row may have been rebuilt meanwhile: "Other…" is second to last, ⚙ is last.
+            val n = chips.childCount
+            val target = if (overlayOpener is ImageView) chips.getChildAt(n - 1) else chips.getChildAt(n - 2)
+            target?.requestFocus()
+        }
+    }
+
+    /** Keys while a panel is open: Back closes it, everything else moves focus normally. */
+    private fun handleOverlayKey(event: KeyEvent): Boolean? {
+        if (overlay == null) return null
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_BACK -> { if (event.action == KeyEvent.ACTION_DOWN) closeOverlay(); true }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                if (event.action == KeyEvent.ACTION_DOWN) togglePlay(); true
+            }
+            else -> false
+        }
+    }
+
+    /** "Other…": every subtitle and audio track, in a panel on the right. */
+    private fun openTrackPanel(opener: View) {
+        val root = FrameLayout(context)
+        val side = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = gradient(GradientDrawable.Orientation.LEFT_RIGHT, 0xE60C0E16.toInt(), 0xF5141826.toInt())
+        }
+        val scroll = android.widget.ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+        }
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(56), dp(40), dp(48), dp(40)) }
+        scroll.addView(list)
+        side.addView(scroll, linearLp(MATCH, MATCH))
+        root.addView(side, frameLp((resources.displayMetrics.widthPixels * 0.42f).toInt(), MATCH, Gravity.END))
+        trackList = list
+        openOverlay(root, opener)
+        fillTrackList(focusSelected = true)
+    }
+
+    private fun fillTrackList(focusSelected: Boolean = false) {
+        val list = trackList ?: return
+        val p = player ?: return
+        val focusedTag = (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.isFocused }?.tag
+        list.removeAllViews()
+        val selSub = TrackLanguages.selectedSub(p)
+        val selAudio = TrackLanguages.selectedAudio(p)
+        var toFocus: View? = null
+
+        list.addView(header("Subtitles"))
+        val off = listRow("Off", selSub == null, "sub-off") { TrackLanguages.selectSub(p, null) }
+        list.addView(off)
+        if (selSub == null) toFocus = off
+        TrackLanguages.subtitleOptions(p).forEachIndexed { i, s ->
+            val row = listRow(s.label, s.ref.same(selSub), "sub-$i") { TrackLanguages.selectSub(p, s) }
+            list.addView(row)
+            if (s.ref.same(selSub)) toFocus = row
+        }
+        list.addView(header("Audio").apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(28) })
+        TrackLanguages.audioOptions(p).forEachIndexed { i, a ->
+            list.addView(listRow(a.label, a.ref.same(selAudio), "audio-$i") { TrackLanguages.selectAudio(p, a) })
+        }
+        val keep = focusedTag?.let { t -> (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.tag == t } }
+        (keep ?: if (focusSelected) toFocus else null)?.requestFocus()
+    }
+
+    private fun header(label: String) = context.text(TextKind.Title, label).apply {
+        textSize = 20f
+        layoutParams = linearLp(WRAP, WRAP).margins(b = dp(10), l = dp(8))
+    }
+
+    private fun listRow(label: String, checked: Boolean, key: String, onClick: () -> Unit) =
+        context.text(TextKind.Button, (if (checked) "✓   " else "      ") + label).apply {
+            tag = key
+            isFocusable = true
+            isClickable = true
+            textSize = 15f
+            setPadding(dp(18), dp(9), dp(18), dp(9))
+            background = focusedStates(rounded(Color.WHITE, dp(22).toFloat()), ColorDrawable(Color.TRANSPARENT))
+            setTextColor(focusedColors(Palette.DARK_TEXT, Color.WHITE))
+            setOnClickListener { onClick() }
+            layoutParams = linearLp(MATCH, WRAP).margins(b = dp(2))
+        }
+
+    /** ⚙: subtitle size and style, with a live preview. */
+    private fun openSubtitleSettings(opener: View) {
+        val root = FrameLayout(context)
+        root.addView(View(context).apply {
+            background = gradient(GradientDrawable.Orientation.BOTTOM_TOP, 0xE6000000.toInt(), 0x99000000.toInt(), 0x00000000)
+        }, frameLp(MATCH, dp(260), Gravity.BOTTOM))
+        val previewText = android.widget.TextView(context).apply { text = "Your subtitles will look like this"; gravity = Gravity.CENTER }
+        root.addView(previewText, frameLp(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).margins(b = dp(130)))
+
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+        val sizeCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val styleCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val sizeLabel = context.text(TextKind.Meta)
+        val styleLabel = context.text(TextKind.Meta)
+        val sizeChips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val styleChips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        sizeCol.addView(sizeLabel, linearLp(WRAP, WRAP).margins(b = dp(8), l = dp(4)))
+        sizeCol.addView(sizeChips)
+        styleCol.addView(styleLabel, linearLp(WRAP, WRAP).margins(b = dp(8), l = dp(4)))
+        styleCol.addView(styleChips)
+        row.addView(sizeCol)
+        row.addView(styleCol, linearLp(WRAP, WRAP).margins(l = dp(40)))
+        root.addView(row, frameLp(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).margins(b = dp(40)))
+
+        val sizeSp = listOf(16f, 20f, 25f)
+        fun refresh(focusSize: Int? = null, focusStyle: Int? = null) {
+            val size = SubtitleLook.size(context); val style = SubtitleLook.style(context)
+            sizeLabel.text = "Size: " + SubtitleLook.SIZES[size].first
+            styleLabel.text = "Style: " + SubtitleLook.STYLES[style]
+            SubtitleLook.preview(previewText, style, sizeSp[size])
+            sizeChips.removeAllViews(); styleChips.removeAllViews()
+            SubtitleLook.SIZES.forEachIndexed { i, _ ->
+                val chip = lookChip(if (i == size) "✓ Aa" else "Aa", listOf(12f, 14f, 17f)[i], null) {
+                    SubtitleLook.setSize(context, i); onSubtitleLookChanged?.invoke(); refresh(focusSize = i)
+                }
+                sizeChips.addView(chip, linearLp(WRAP, dp(38)).margins(r = dp(10)))
+                if (focusSize == i) chip.requestFocus()
+            }
+            SubtitleLook.STYLES.forEachIndexed { i, _ ->
+                val chip = lookChip(if (i == style) "✓ Aa" else "Aa", 14f, i) {
+                    SubtitleLook.setStyle(context, i); onSubtitleLookChanged?.invoke(); refresh(focusStyle = i)
+                }
+                styleChips.addView(chip, linearLp(WRAP, dp(38)).margins(r = dp(10)))
+                if (focusStyle == i) chip.requestFocus()
+            }
+        }
+        openOverlay(root, opener)
+        refresh(focusSize = SubtitleLook.size(context))
+    }
+
+    /** A pill with "Aa"; for style chips the inner text shows that style. */
+    private fun lookChip(label: String, sp: Float, style: Int?, onClick: () -> Unit): View {
+        val box = FrameLayout(context).apply {
+            isFocusable = true
+            isClickable = true
+            setPadding(dp(16), 0, dp(16), 0)
+            background = focusedStates(rounded(Color.WHITE, dp(19).toFloat()), rounded(0x40FFFFFF, dp(19).toFloat()))
+            setOnClickListener { onClick() }
+        }
+        val t = android.widget.TextView(context).apply { text = label; gravity = Gravity.CENTER }
+        if (style != null) {
+            SubtitleLook.preview(t, style, sp)
+            if (style == 0) t.setTextColor(focusedColors(Palette.DARK_TEXT, Color.WHITE))
+            t.isDuplicateParentStateEnabled = true
+        } else {
+            t.typeface = SubtitleLook.typeface
+            t.textSize = sp
+            t.setTextColor(focusedColors(Palette.DARK_TEXT, Color.WHITE))
+            t.isDuplicateParentStateEnabled = true
+        }
+        box.addView(t, frameLp(WRAP, WRAP, Gravity.CENTER))
+        return box
     }
 }
 

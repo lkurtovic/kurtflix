@@ -60,6 +60,7 @@ class PlayerActivity : ComponentActivity() {
         netflixSubtitles()
         controls = PlayerControls(this, onBack = { finish() }, onNext = { playNext() })
         controls.onShownChanged = { shown -> playerView.subtitleView?.setBottomPaddingFraction(if (shown) 0.27f else 0.09f) }
+        controls.onSubtitleLookChanged = { netflixSubtitles() }
         setContentView(android.widget.FrameLayout(this).apply {
             addView(playerView)
             addView(controls, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -127,20 +128,8 @@ class PlayerActivity : ComponentActivity() {
      */
     private fun netflixSubtitles() {
         val sub = playerView.subtitleView ?: return
-        sub.setApplyEmbeddedStyles(false)
-        sub.setApplyEmbeddedFontSizes(false)
-        sub.setStyle(
-            androidx.media3.ui.CaptionStyleCompat(
-                android.graphics.Color.WHITE,
-                android.graphics.Color.TRANSPARENT,          // no box behind the text
-                android.graphics.Color.TRANSPARENT,          // no window
-                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                0xE6000000.toInt(),
-                android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD),
-            )
-        )
-        sub.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.12f)
-        sub.setBottomPaddingFraction(0.09f)
+        SubtitleLook.apply(this, sub)
+        if (!::controls.isInitialized || !controls.isShowing) sub.setBottomPaddingFraction(0.09f)
     }
 
     /** Subtitles stored as separate files next to the video (e.g. movie.en.srt). */
