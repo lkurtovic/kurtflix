@@ -167,8 +167,8 @@ class NavRailView(
             val color = if (section == selected) Color.WHITE else 0xFFC9CCD6.toInt()
             if (!row.isFocused) icon.imageTintList = focusedColors(Palette.DARK_TEXT, color)
             row.background = focusedStates(
-                rounded(Color.WHITE, dp(20).toFloat()),
-                if (section == selected && expanded) rounded(0x33FFFFFF, dp(20).toFloat()) else ColorDrawable(Color.TRANSPARENT),
+                rounded(Color.WHITE, dp(9).toFloat()),
+                if (section == selected && expanded) rounded(0x33FFFFFF, dp(9).toFloat()) else ColorDrawable(Color.TRANSPARENT),
             )
         }
     }
