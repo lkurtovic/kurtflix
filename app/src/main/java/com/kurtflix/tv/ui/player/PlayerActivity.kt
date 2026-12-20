@@ -139,6 +139,7 @@ class PlayerActivity : ComponentActivity() {
         return streams.filter { it.type == "Subtitle" && it.isExternal }.map { s ->
             val url = "$base/Videos/${item.id}/$mediaSourceId/Subtitles/${s.index}/0/Stream.vtt?api_key=${session.token}"
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
+                .setId("file-${s.index}")   // marks it as a subtitle file next to the video
                 .setMimeType(MimeTypes.TEXT_VTT)
                 .setLanguage(s.language)
                 .setLabel(s.displayTitle ?: s.title ?: s.language)

@@ -66,7 +66,9 @@ object TrackLanguages {
                 val cc = f.roleFlags and (C.ROLE_FLAG_CAPTION or C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0 ||
                     listOf("sdh", "cc", "hearing").any { f.label?.contains(it, true) == true }
                 val base = name(f.language) ?: f.label?.takeIf { it.isNotBlank() } ?: "Subtitles ${i + 1}"
-                SubOption(r, norm(f.language), forced, cc, base + (if (cc) " (CC)" else "") + (if (forced) " (Forced)" else ""))
+                val file = f.id?.contains("file-") == true
+                SubOption(r, norm(f.language), forced, cc,
+                    base + (if (cc) " (CC)" else "") + (if (forced) " (Forced)" else "") + (if (file) " (File)" else ""))
             }
 
     fun selectedAudio(p: Player): TrackRef? = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
