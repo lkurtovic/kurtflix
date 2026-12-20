@@ -117,7 +117,7 @@ class PlayerControls(
             topButtons.addView(it)
         }
         val topLeft = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        topLeft.addView(topButtons)
+        topLeft.addView(topButtons, linearLp(WRAP, WRAP))
         topLeft.addView(topLabel, linearLp(WRAP, WRAP).margins(l = dp(10), t = dp(4)))
         panel.addView(topLeft, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(44), t = dp(36)))
 

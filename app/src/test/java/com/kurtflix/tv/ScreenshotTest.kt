@@ -143,11 +143,5 @@ class ScreenshotTest {
         settle()
         controls.show(focusPlay = true)
         snap(a, "10-player")
-        fun dump(v: android.view.View, depth: Int) {
-            val loc = IntArray(2).also { v.getLocationOnScreen(it) }
-            println("VIEWDUMP " + "  ".repeat(depth) + v.javaClass.simpleName + " vis=" + v.visibility + " at=" + loc[0] + "," + loc[1] + " size=" + v.width + "x" + v.height + " focused=" + v.isFocused)
-            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) dump(v.getChildAt(i), depth + 1)
-        }
-        dump(controls, 0)
     }
 }
