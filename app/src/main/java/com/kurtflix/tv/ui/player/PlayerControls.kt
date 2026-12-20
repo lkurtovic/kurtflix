@@ -290,9 +290,13 @@ class PlayerControls(
 
     val isShowing: Boolean get() = panel.visibility == VISIBLE
 
+    /** Told when the controls appear/disappear (the player lifts the subtitles above them). */
+    var onShownChanged: ((Boolean) -> Unit)? = null
+
     fun show(focusPlay: Boolean = false) {
         val wasHidden = !isShowing
         panel.visibility = VISIBLE
+        if (wasHidden) onShownChanged?.invoke(true)
         removeCallbacks(tickRunnable)
         post(tickRunnable)
         if (wasHidden || focusPlay || !hasFocus()) playButton.requestFocus()
@@ -300,6 +304,7 @@ class PlayerControls(
     }
 
     fun hide() {
+        if (isShowing) onShownChanged?.invoke(false)
         panel.visibility = INVISIBLE
         removeCallbacks(tickRunnable)
         removeCallbacks(hideRunnable)

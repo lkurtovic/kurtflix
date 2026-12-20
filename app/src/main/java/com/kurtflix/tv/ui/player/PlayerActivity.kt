@@ -57,7 +57,9 @@ class PlayerActivity : ComponentActivity() {
             useController = false // our own Netflix-style controls are drawn on top
             setBackgroundColor(android.graphics.Color.BLACK)
         }
+        netflixSubtitles()
         controls = PlayerControls(this, onBack = { finish() }, onNext = { playNext() })
+        controls.onShownChanged = { shown -> playerView.subtitleView?.setBottomPaddingFraction(if (shown) 0.27f else 0.09f) }
         setContentView(android.widget.FrameLayout(this).apply {
             addView(playerView)
             addView(controls, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -117,6 +119,29 @@ class PlayerActivity : ComponentActivity() {
             "&DeviceId=${app.sessions.activeDeviceId}&PlaySessionId=$playSessionId" +
             "&VideoCodec=hevc,h264&AudioCodec=aac,ac3,eac3&TranscodingMaxAudioChannels=6" +
             "&MaxStreamingBitrate=120000000&SegmentContainer=mp4&api_key=${session.token}"
+
+    /**
+     * One subtitle look for everything, like Netflix: white, bold, soft drop shadow,
+     * no box. Styling that comes inside the subtitle file (fonts, colours, boxes, sizes)
+     * is ignored. Picture-based subtitles (PGS/VobSub from Blu-ray/DVD) can't be restyled.
+     */
+    private fun netflixSubtitles() {
+        val sub = playerView.subtitleView ?: return
+        sub.setApplyEmbeddedStyles(false)
+        sub.setApplyEmbeddedFontSizes(false)
+        sub.setStyle(
+            androidx.media3.ui.CaptionStyleCompat(
+                android.graphics.Color.WHITE,
+                android.graphics.Color.TRANSPARENT,          // no box behind the text
+                android.graphics.Color.TRANSPARENT,          // no window
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                0xE6000000.toInt(),
+                android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD),
+            )
+        )
+        sub.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.12f)
+        sub.setBottomPaddingFraction(0.09f)
+    }
 
     /** Subtitles stored as separate files next to the video (e.g. movie.en.srt). */
     private fun externalSubtitles(item: BaseItem): List<MediaItem.SubtitleConfiguration> {

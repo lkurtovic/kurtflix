@@ -140,7 +140,12 @@ class CardView(context: Context) : FrameLayout(context) {
         val (lw, lh) = CardImages.logoSize(context)
         val logoUrl = Images.logo(item)
         logoText.text = item.seriesName ?: item.name
-        if (logoUrl != null) {
+        if (wideUrl != null && Images.landscapeHasTitle(item)) {
+            // The picture already has the name on it: don't print it a second time.
+            logo.dispose()
+            logo.visibility = GONE
+            logoText.visibility = GONE
+        } else if (logoUrl != null) {
             logoText.visibility = GONE
             logo.visibility = VISIBLE
             logo.load(logoUrl) {

@@ -28,11 +28,17 @@ object Images {
         if (item.isEpisode) {
             build(item.id, "Primary", item.imageTags["Primary"], width)?.let { return it }
         }
-        return build(item.id, "Thumb", item.imageTags["Thumb"], width)
-            ?: backdrop(item, width)
+        // Backdrops are normally textless, so our own logo can sit on top without
+        // the title appearing twice. Thumbs usually have the title printed on them.
+        return backdrop(item, width)
+            ?: build(item.id, "Thumb", item.imageTags["Thumb"], width)
             ?: build(item.parentThumbItemId, "Thumb", item.parentThumbImageTag, width)
             ?: poster(item, width)
     }
+
+    /** True when the wide picture is one that already shows the title (thumb/poster). */
+    fun landscapeHasTitle(item: BaseItem): Boolean =
+        !item.isEpisode && backdrop(item) == null
 
     /** Full-screen background. */
     fun backdrop(item: BaseItem, width: Int = 1280): String? =
