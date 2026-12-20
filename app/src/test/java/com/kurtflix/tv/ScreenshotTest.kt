@@ -126,4 +126,22 @@ class ScreenshotTest {
         val a = Robolectric.buildActivity(SearchActivity::class.java).setup().get()
         snap(a, "09-search")
     }
+
+    @Test
+    fun playerControls() {
+        val a = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
+        val root = android.widget.FrameLayout(a)
+        root.addView(android.widget.ImageView(a).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            coil.Coil.imageLoader(a).enqueue(coil.request.ImageRequest.Builder(a).data("http://demo.local/Items/${FakeData.lanternEpisodes[2].id}/Images/Primary").target(this).build())
+        })
+        val controls = com.kurtflix.tv.ui.player.PlayerControls(a, onBack = {}, onNext = {})
+        root.addView(controls)
+        a.setContentView(root)
+        controls.setTitles("Lantern Bay", "S1: E3 \"Second Light\"")
+        controls.setHasNext(true)
+        settle()
+        controls.show(focusPlay = true)
+        snap(a, "10-player")
+    }
 }
