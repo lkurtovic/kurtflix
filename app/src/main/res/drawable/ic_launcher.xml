@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- App icon: a bold "K" on a purple rounded square. -->
+<!-- App icon: Kurtflix's red "K" on white. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FF0B0D12"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M24,4h60a20,20 0,0 1,20 20v60a20,20 0,0 1,-20 20h-60a20,20 0,0 1,-20 -20v-60a20,20 0,0 1,20 -20z" />
+    <!-- soft shadow under the letter -->
     <path
-        android:fillColor="#FF8B5CF6"
-        android:pathData="M34,26h14v22l20,-22h17l-23,25l24,31h-17l-17,-22l-4,4v18h-14z" />
+        android:fillColor="#26000000"
+        android:pathData="M33,25h16v24l20,-24h19l-24,27l25,33h-19l-17,-23l-4,5v18h-16z" />
+    <path
+        android:fillColor="#FFE3262F"
+        android:pathData="M31,22h16v24l20,-24h19l-24,27l25,33h-19l-17,-23l-4,5v18h-16z" />
 </vector>
