@@ -77,7 +77,7 @@ object TrackLanguages {
                     f.roleFlags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0, i, refs.size)
             }
         }
-        val originalIdx = (server.firstOrNull { it.isDefault } ?: server.first { !it.external }.let { it }).index
+        val originalIdx = (server.firstOrNull { it.isDefault } ?: server.firstOrNull { !it.external } ?: server.first()).index
         var inside = 0
         return server.mapIndexed { i, s ->
             // Playing the file directly, the player's n-th sound track is Jellyfin's n-th one

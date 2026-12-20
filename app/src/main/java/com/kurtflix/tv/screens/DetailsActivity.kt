@@ -253,6 +253,7 @@ class DetailsActivity : ComponentActivity() {
         }
         layer.addView(content, frameLp(MATCH, MATCH))
         page.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        page.animate().alpha(0f).setDuration(150).start()      // the page text mustn't show through
         root.addView(layer, frameLp(MATCH, MATCH))
         panel = layer
         (focus ?: content).let { v -> v.post { v.requestFocus() } }
@@ -263,6 +264,7 @@ class DetailsActivity : ComponentActivity() {
         root.removeView(p)
         panel = null
         page.descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+        page.animate().alpha(1f).setDuration(150).start()
         if (restore) (panelOpener ?: playButton).requestFocus()
     }
 
