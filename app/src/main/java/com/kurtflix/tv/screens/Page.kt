@@ -75,7 +75,9 @@ class PageAdapter(
     override fun getItemId(position: Int) = position.toLong()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when {
-        viewType == 1 -> HeroHolder(HeroView(parent.context, onOpen, onPlay)).also { heroPlayButton = it.hero.play }
+        viewType == 1 -> HeroHolder(HeroView(parent.context, onOpen, onPlay).apply {
+            (layoutParams as RecyclerView.LayoutParams).leftMargin = contentStartPx
+        }).also { heroPlayButton = it.hero.play }
         viewType == 2 -> RowHolder(RowView(parent.context, contentStartPx, cardPool, onOpen))
         else -> {
             val custom = items[viewType - 1000] as PageItem.Custom

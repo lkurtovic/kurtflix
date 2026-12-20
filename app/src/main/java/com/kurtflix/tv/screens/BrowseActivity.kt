@@ -70,12 +70,13 @@ class BrowseActivity : ComponentActivity() {
                 return next
             }
         }
-        adapter = PageAdapter(contentStartPx = 0, onOpen = ::open, onPlay = ::play)
+        // The page runs under the menu so the card you scrolled past still peeks out on the left (like Netflix).
+        adapter = PageAdapter(contentStartPx = dp(RAIL_COLLAPSED_DP + 6), onOpen = ::open, onPlay = ::play)
         page = pageList(adapter, topPaddingPx = dp(30), leftExit = { if (::rail.isInitialized) rail.entryView() else null })
         content.addView(page, frameLp(MATCH, MATCH))
         status = centerMessage("Loading…")
         content.addView(status, frameLp(MATCH, MATCH))
-        root.addView(content, frameLp(MATCH, MATCH).margins(l = dp(RAIL_COLLAPSED_DP + 6)))
+        root.addView(content, frameLp(MATCH, MATCH))
 
         rail = NavRailView(this, session, onSelect = ::selectSection, onProfile = ::switchProfile)
         root.addView(rail, frameLp(dp(RAIL_COLLAPSED_DP), MATCH, Gravity.START))
