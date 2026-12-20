@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -113,7 +114,8 @@ class DetailsActivity : ComponentActivity() {
         addView(overview, linearLp(dp(520), WRAP).margins(t = dp(8)))
         addView(cast, linearLp(dp(520), WRAP).margins(t = dp(6)))
         addView(director, linearLp(dp(520), WRAP))
-        // One column of actions, like Netflix: Play, then the rest as a list.
+        // One column of actions, like Netflix: Play, then the rest as a list. Only a few
+        // show at once; the list glides along as you move through it.
         val buttons = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         buttons.addView(playButton, linearLp(dp(340), WRAP).margins(b = dp(6)))
         listOf(restartButton, episodesButton, collectionButton, similarButton, audioButton, listButtonView, creditsButton).forEach {
@@ -121,7 +123,8 @@ class DetailsActivity : ComponentActivity() {
             (it.findViewWithTag<TextView>("label"))?.textSize = 14f
             buttons.addView(it, linearLp(dp(340), WRAP))
         }
-        addView(buttons, linearLp(WRAP, WRAP).margins(t = dp(14)))
+        val window = ActionWindow(context).apply { addView(buttons) }
+        addView(window, linearLp(dp(360), dp(156)).margins(t = dp(14)))
     }
 
     private var collection: List<BaseItem> = emptyList()
@@ -367,5 +370,47 @@ class DetailsActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_ID = "id"
         fun intent(context: Context, id: String) = Intent(context, DetailsActivity::class.java).putExtra(EXTRA_ID, id)
+    }
+}
+
+/**
+ * Netflix's action list: a short window (3–4 actions visible) that scrolls smoothly so
+ * the focused action sits at most third from the top; the ones above fade out at the edge.
+ */
+private class ActionWindow(context: Context) : android.widget.ScrollView(context) {
+    init {
+        isVerticalScrollBarEnabled = false
+        isVerticalFadingEdgeEnabled = true
+        setFadingEdgeLength(context.dp(26))
+        overScrollMode = OVER_SCROLL_NEVER
+        isSmoothScrollingEnabled = true
+        clipToPadding = false
+    }
+
+    // We decide where to scroll ourselves (below), not the default "just enough".
+    override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect?): Int = 0
+
+    override fun requestChildFocus(child: View?, focused: View?) {
+        super.requestChildFocus(child, focused)
+        val list = getChildAt(0) as? ViewGroup ?: return
+        val visible = (0 until list.childCount).map { list.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+        val i = visible.indexOfFirst { it === focused || (focused != null && isAncestor(it, focused)) }
+        if (i < 0) return
+        val anchor = visible[maxOf(0, i - 2)].top
+        val max = maxOf(0, list.height - height)
+        smoothScrollTo(0, anchor.coerceIn(0, max))
+    }
+
+    private fun isAncestor(parent: View, v: View): Boolean {
+        var p: Any? = v.parent
+        while (p is View) { if (p === parent) return true; p = p.parent }
+        return false
+    }
+
+    // Fade only at the top while scrolled, and at the bottom while more is below.
+    override fun getTopFadingEdgeStrength(): Float = if (scrollY > 0) 1f else 0f
+    override fun getBottomFadingEdgeStrength(): Float {
+        val list = getChildAt(0) ?: return 0f
+        return if (scrollY + height < list.height) 1f else 0f
     }
 }
