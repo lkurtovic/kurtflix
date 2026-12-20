@@ -154,8 +154,8 @@ class RowView(
     private val title = context.text(TextKind.RowTitle)
     val cards = RowRecyclerView(context)
     private val info = LinearLayout(context).apply { orientation = VERTICAL; alpha = 0f }
-    private val infoLine1 = context.text(TextKind.Meta)
-    private val infoLine2 = context.text(TextKind.Body, maxLines = 2)
+    private val infoLine1 = context.text(TextKind.Meta).apply { textSize = 16f }
+    private val infoLine2 = context.text(TextKind.Body, maxLines = 2).apply { textSize = 18f }
     private var data: RowData? = null
     private var adapter: CardsAdapter? = null
 
@@ -174,7 +174,7 @@ class RowView(
         addView(cards, linearLp(MATCH, dp(CardSize.HEIGHT)))
         info.addView(infoLine1, linearLp(MATCH, WRAP))
         info.addView(infoLine2, linearLp(MATCH, WRAP).margins(t = dp(6)))
-        addView(info, linearLp(dp(560), dp(84)).margins(l = contentStartPx, t = dp(14), b = dp(10)))
+        addView(info, linearLp(dp(620), dp(100)).margins(l = contentStartPx, t = dp(14), b = dp(10)))
     }
 
     fun bind(row: RowData) {

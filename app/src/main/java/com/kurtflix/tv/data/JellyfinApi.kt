@@ -233,6 +233,15 @@ class JellyfinApi(private val store: SessionStore) : Library {
         ).items.firstOrNull() ?: throw ApiException(404, "Item not found")
     }
 
+    /** Seek-preview frames for an item, if the server has made them (Jellyfin 10.9+). */
+    suspend fun trickplay(id: String): Map<String, Map<String, TrickplayInfo>> {
+        val s = requireSession()
+        return runCatching {
+            get<ItemsResult>("Items", mapOf("userId" to s.userId, "ids" to id, "fields" to "Trickplay"))
+                .items.firstOrNull()?.trickplay
+        }.getOrNull() ?: emptyMap()
+    }
+
     override suspend fun seasons(seriesId: String): List<BaseItem> {
         val s = requireSession()
         return get<ItemsResult>(

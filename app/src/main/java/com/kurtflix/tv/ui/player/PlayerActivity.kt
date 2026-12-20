@@ -91,6 +91,8 @@ class PlayerActivity : ComponentActivity() {
                         controls.setHasNext(nextEpisode != null)
                     }
                 }
+                controls.setTrickplay(null, null)
+                launch { loadTrickplay(loaded) }
                 val startMs = if (fromStart) 0L else loaded.resumeTicks / 10_000
                 startPlayback(directUrl(loaded), startMs, loaded)
             } catch (e: Exception) {
@@ -234,6 +236,23 @@ class PlayerActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (controls.handleKey(event)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Seek-preview frames (Jellyfin "trickplay"), if the server has generated them for this video. */
+    private suspend fun loadTrickplay(item: BaseItem) {
+        val all = app.api.trickplay(item.id)
+        val bySource = all[mediaSourceId] ?: all.values.firstOrNull() ?: return
+        // Smallest sheet that still looks sharp in the preview box.
+        val entry = bySource.entries
+            .mapNotNull { (w, info) -> w.toIntOrNull()?.let { it to info } }
+            .sortedBy { it.first }
+            .let { list -> list.firstOrNull { it.first >= 240 } ?: list.lastOrNull() }
+            ?: return
+        val (width, info) = entry
+        val msid = mediaSourceId
+        controls.setTrickplay(info) { tile ->
+            "$base/Videos/${item.id}/Trickplay/$width/$tile.jpg?MediaSourceId=$msid&api_key=${session.token}"
+        }
     }
 
     private fun playNext() {

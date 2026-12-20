@@ -63,6 +63,17 @@ data class MediaStream(
     @SerialName("IsForced") val isForced: Boolean = false,
 )
 
+/** Jellyfin "trickplay": a sheet of small frames from the video, used for seek previews. */
+@Serializable
+data class TrickplayInfo(
+    @SerialName("Width") val width: Int = 0,
+    @SerialName("Height") val height: Int = 0,
+    @SerialName("TileWidth") val tileWidth: Int = 10,
+    @SerialName("TileHeight") val tileHeight: Int = 10,
+    @SerialName("ThumbnailCount") val thumbnailCount: Int = 0,
+    @SerialName("Interval") val interval: Int = 10_000, // ms between frames
+)
+
 @Serializable
 data class MediaSource(
     @SerialName("Id") val id: String? = null,
@@ -123,6 +134,8 @@ data class BaseItem(
     @SerialName("ParentThumbImageTag") val parentThumbImageTag: String? = null,
 
     @SerialName("UserData") val userData: UserItemData? = null,
+    // mediaSourceId -> (width -> info)
+    @SerialName("Trickplay") val trickplay: Map<String, Map<String, TrickplayInfo>> = emptyMap(),
     @SerialName("MediaSources") val mediaSources: List<MediaSource> = emptyList(),
     @SerialName("MediaStreams") val mediaStreams: List<MediaStream> = emptyList(),
 ) {

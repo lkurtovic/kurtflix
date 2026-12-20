@@ -25,9 +25,9 @@ import com.kurtflix.tv.data.Images
 
 /** Card sizes (dp). The focused card is almost half the screen wide, like Netflix. */
 object CardSize {
-    const val HEIGHT = 230
-    const val POSTER = 153
-    const val WIDE = 409
+    const val HEIGHT = 260
+    const val POSTER = 173
+    const val WIDE = 462
     const val GAP = 12
 }
 
@@ -39,7 +39,7 @@ object CardSize {
 object CardImages {
     fun posterSize(c: Context) = c.dp(CardSize.POSTER) to c.dp(CardSize.HEIGHT)
     fun wideSize(c: Context) = c.dp(CardSize.WIDE) to c.dp(CardSize.HEIGHT)
-    fun logoSize(c: Context) = c.dp(190) to c.dp(70)
+    fun logoSize(c: Context) = c.dp(220) to c.dp(80)
 
     fun prefetch(context: Context, items: List<BaseItem>) {
         val loader = context.imageLoader
@@ -75,8 +75,8 @@ class CardView(context: Context) : FrameLayout(context) {
     val logo = ImageView(context).apply {
         adjustViewBounds = true
         scaleType = ImageView.ScaleType.FIT_START
-        maxWidth = dp(190)
-        maxHeight = dp(70)
+        maxWidth = dp(220)
+        maxHeight = dp(80)
     }
     val logoText = context.text(TextKind.RowTitle, maxLines = 2).apply { setShadowLayer(8f, 0f, 2f, 0x99000000.toInt()) }
     val badges = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
