@@ -25,9 +25,9 @@ import com.kurtflix.tv.data.Images
 
 /** Card sizes (dp). The focused card is almost half the screen wide, like Netflix. */
 object CardSize {
-    const val HEIGHT = 274
-    const val POSTER = 182
-    const val WIDE = 487
+    const val HEIGHT = 262
+    const val POSTER = 174
+    const val WIDE = 466
     const val GAP = 12
 }
 

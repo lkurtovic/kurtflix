@@ -59,12 +59,16 @@ class BrowseActivity : ComponentActivity() {
         val session = app.sessions.current.value ?: return goToProfiles()
 
         // Like Netflix: a lighter black at the top fading to pure black by the first row.
-        val root = FrameLayout(this).apply {
+        // Black page; at the very top a dark-grey-to-black gradient shows behind the billboard.
+        // As soon as you go down into the rows it fades away (like Netflix).
+        val root = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        topGlow = View(this).apply {
             background = gradient(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 0xFF2C2C31.toInt(), 0xFF161618.toInt(), 0xFF050505.toInt(), 0xFF000000.toInt(),
             )
         }
+        root.addView(topGlow, frameLp(MATCH, MATCH))
         // Pressing Left only moves along the same row; from the first item of a row
         // (or the billboard's Play) it opens the menu instead of jumping to another row.
         val content = object : FrameLayout(this) {
@@ -79,7 +83,7 @@ class BrowseActivity : ComponentActivity() {
         // The page runs under the menu so the card you scrolled past still peeks out on the left (like Netflix).
         adapter = PageAdapter(contentStartPx = dp(RAIL_COLLAPSED_DP + 6), onOpen = ::open, onPlay = ::play)
         // Whatever has focus sits this far down the screen (Netflix keeps the row well below the top).
-        page = pageList(adapter, topPaddingPx = dp(42), leftExit = { if (::rail.isInitialized) rail.entryView() else null }, pinOffsetPx = dp(4))
+        page = pageList(adapter, topPaddingPx = dp(42), leftExit = { if (::rail.isInitialized) rail.entryView() else null }, pinOffsetPx = dp(32))
         content.addView(page, frameLp(MATCH, MATCH))
         status = centerMessage("Loading…")
         content.addView(status, frameLp(MATCH, MATCH))
@@ -88,6 +92,11 @@ class BrowseActivity : ComponentActivity() {
         rail = NavRailView(this, session, onSelect = ::selectSection, onProfile = ::switchProfile)
         root.addView(rail, frameLp(dp(RAIL_COLLAPSED_DP), MATCH, Gravity.START))
         setContentView(root)
+        // Gradient only while the page is scrolled to the very top.
+        page.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = updateTopGlow()
+        })
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> page.post { updateTopGlow() } }
         if (Perf.SHOW_HUD) Perf.attachHud(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -229,6 +238,17 @@ class BrowseActivity : ComponentActivity() {
         // Full details (logo, quality badges) for each, in parallel.
         val detailed = order.map { item -> async { runCatching { library.item(item.id) }.getOrDefault(item) } }.awaitAll()
         PageItem.Hero(detailed.first(), detailed)
+    }
+
+    private lateinit var topGlow: View
+    private var glowShown = true
+
+    private fun updateTopGlow() {
+        val atTop = !page.canScrollVertically(-1)
+        if (atTop == glowShown) return
+        glowShown = atTop
+        topGlow.animate().cancel()
+        topGlow.animate().alpha(if (atTop) 1f else 0f).setDuration(250).start()
     }
 
     private fun typesFor(s: Section) = when (s) {
