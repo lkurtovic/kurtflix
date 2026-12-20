@@ -152,15 +152,16 @@ class PlayerControls(
         panel.addView(preview, frameLp(MATCH, dp(200), Gravity.BOTTOM).margins(b = dp(110)))
 
         // ---- bottom: play, time, bar, chips
+        // The play circle sits level with the time bar (like Netflix); the chips go underneath.
         val bottom = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP
             clipChildren = false
         }
         playButton.apply {
             isFocusable = true
             isClickable = true
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setPadding(dp(13), dp(13), dp(11), dp(13))   // big triangle, nudged right to look centred
             // A real circle, the same size focused or not: nothing can be cut off.
             background = focusedStates(
                 GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) },
@@ -178,13 +179,13 @@ class PlayerControls(
         bar.setOnKeyListener { _, keyCode, event -> onBarKey(keyCode, event) }
         barRow.addView(bar, linearLp(0, dp(28), 1f))
         barRow.addView(duration, linearLp(WRAP, WRAP).margins(l = dp(8)))
-        right.addView(barRow, linearLp(MATCH, WRAP))
+        right.addView(barRow, linearLp(MATCH, dp(60)))
         chipsScroll.apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             addView(chips)
         }
-        right.addView(chipsScroll, linearLp(MATCH, WRAP).margins(t = dp(10), l = dp(58)))
+        right.addView(chipsScroll, linearLp(MATCH, WRAP).margins(t = dp(4)))
         bottom.addView(right, linearLp(0, WRAP, 1f).margins(l = dp(20)))
         panel.addView(bottom, frameLp(MATCH, WRAP, Gravity.BOTTOM).margins(l = dp(44), r = dp(48), b = dp(30)))
 

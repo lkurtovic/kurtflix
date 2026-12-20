@@ -75,20 +75,29 @@ object TrackLanguages {
     fun selectedSub(p: Player): TrackRef? = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
         .firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { TrackRef(g, it) } }
 
-    /** Shortcuts for the bar: only the original sound plus English and Croatian, like Netflix shows a few. */
+    /**
+     * Shortcuts for the bar: only English and Croatian sound (with Croatian or English
+     * subtitles). Every other language — Hindi, Japanese, German… — is under "Other…".
+     */
     fun presets(p: Player): List<Preset> {
-        val audios = audioOptions(p)
         val subs = subtitleOptions(p).filter { !it.forced }
         fun bestSub(lang: String) = subs.filter { it.lang == lang }.minByOrNull { if (it.cc) 1 else 0 }
         val hrSub = bestSub("hr"); val enSub = bestSub("en")
-        val original = audios.firstOrNull { it.original && !it.described } ?: audios.firstOrNull() ?: return emptyList()
-        val extra = audios.filter { !it.described && it.lang in setOf("en", "hr") && it.lang != original.lang }.distinctBy { it.lang }
-        val out = mutableListOf(Preset(original, null, original.shortLabel))
+        // One track per language: the original one if it's English/Croatian, else the one with most channels.
+        val audios = audioOptions(p).filter { !it.described && it.lang in setOf("en", "hr") }
+            .groupBy { it.lang }.values
+            .map { same -> same.firstOrNull { it.original } ?: same.maxBy { it.ref.format.channelCount } }
+            .sortedBy { if (it.original) 0 else if (it.lang == "en") 1 else 2 }
         fun withSubs(a: AudioOption, s: SubOption) =
             if (s.lang == a.lang) "${a.shortLabel} with Subtitles" else "${a.shortLabel} with ${name(s.lang)} Subtitles"
-        hrSub?.let { out += Preset(original, it, withSubs(original, it)) }
-        enSub?.let { out += Preset(original, it, withSubs(original, it)) }
-        extra.forEach { out += Preset(it, null, it.shortLabel) }
+        val out = mutableListOf<Preset>()
+        audios.forEach { a ->
+            out += Preset(a, null, a.shortLabel)
+            if (a.lang == "en") {
+                hrSub?.let { out += Preset(a, it, withSubs(a, it)) }
+                enSub?.let { out += Preset(a, it, withSubs(a, it)) }
+            }
+        }
         return out
     }
 

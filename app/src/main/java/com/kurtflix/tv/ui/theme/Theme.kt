@@ -12,14 +12,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
-/** Kurtflix colours: deep navy-black background, white text, purple accent. */
+/** Kurtflix colours: deep navy-black background, white text, red accent. */
 object K {
     val Background = Color(0xFF0B0D12)
     val Surface = Color(0xFF161A22)
     val SurfaceHigh = Color(0xFF232836)
     val Glass = Color(0xE61C2030)
-    val Accent = Color(0xFF8B5CF6)
-    val AccentSoft = Color(0xFFB79CFF)
+    val Accent = Color(0xFFE5202E)
+    val AccentSoft = Color(0xFFFF6B72)
     val Text = Color(0xFFFFFFFF)
     val TextDim = Color(0xFFB8BCC8)
     val TextFaint = Color(0xFF7D8290)

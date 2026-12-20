@@ -27,8 +27,8 @@ object Palette {
     const val SURFACE = 0xFF161A22.toInt()
     const val SURFACE_HIGH = 0xFF232836.toInt()
     const val GLASS = 0xF01C2030.toInt()
-    const val ACCENT = 0xFF8B5CF6.toInt()
-    const val ACCENT_SOFT = 0xFFB79CFF.toInt()
+    const val ACCENT = 0xFFE5202E.toInt()
+    const val ACCENT_SOFT = 0xFFFF6B72.toInt()
     const val TEXT = Color.WHITE
     const val TEXT_DIM = 0xFFB8BCC8.toInt()
     const val TEXT_FAINT = 0xFF7D8290.toInt()
