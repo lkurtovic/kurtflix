@@ -85,6 +85,7 @@ class BrowseActivity : ComponentActivity() {
         }
 
         load(Section.Home)
+        Updater.check(this, lifecycleScope)
     }
 
     override fun onResume() {
