@@ -62,6 +62,13 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      # Robolectric downloads a ~150 MB Android jar from Maven Central; keep it between runs
+      # (Maven Central sometimes rate-limits the download).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.14.1-sdk34
+
       - name: Render screens
         run: gradle :app:testDebugUnitTest --tests 'com.kurtflix.tv.ScreenshotTest' --stacktrace
 
