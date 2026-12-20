@@ -40,11 +40,11 @@ class DetailsActivity : ComponentActivity() {
     private var firstResume = true
 
     // header views
-    private val logo by lazy { ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_START; maxWidth = dp(360); maxHeight = dp(120) } }
+    private val logo by lazy { ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_START; maxWidth = dp(340); maxHeight = dp(100) } }
     private val titleText by lazy { text(TextKind.Display, maxLines = 2) }
     private val metaRow by lazy { LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL } }
     private val tagline by lazy { text(TextKind.Body).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD } }
-    private val overview by lazy { text(TextKind.Body, maxLines = 4) }
+    private val overview by lazy { text(TextKind.Body, maxLines = 3) }
     private val cast by lazy { text(TextKind.Small) }
     private val director by lazy { text(TextKind.Small) }
     private val playButton by lazy { pillButton("Play", R.drawable.ic_play) { onPlay(fromStart = false) } }
@@ -100,7 +100,7 @@ class DetailsActivity : ComponentActivity() {
 
     private fun buildHeader(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(56), dp(40), 0, dp(20))
+        setPadding(dp(56), dp(30), 0, dp(20))
         layoutParams = RecyclerView.LayoutParams(dp(620), WRAP)
         descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
 
@@ -108,18 +108,20 @@ class DetailsActivity : ComponentActivity() {
         titleBox.addView(logo, frameLp(WRAP, WRAP, Gravity.BOTTOM))
         titleBox.addView(titleText, frameLp(dp(560), WRAP, Gravity.BOTTOM))
         addView(titleBox, linearLp(WRAP, WRAP))
-        addView(metaRow, linearLp(WRAP, WRAP).margins(t = dp(14)))
-        addView(tagline, linearLp(dp(520), WRAP).margins(t = dp(12)))
+        addView(metaRow, linearLp(WRAP, WRAP).margins(t = dp(10)))
+        addView(tagline, linearLp(dp(520), WRAP).margins(t = dp(8)))
         addView(overview, linearLp(dp(520), WRAP).margins(t = dp(8)))
-        addView(cast, linearLp(dp(520), WRAP).margins(t = dp(10)))
+        addView(cast, linearLp(dp(520), WRAP).margins(t = dp(6)))
         addView(director, linearLp(dp(520), WRAP))
         // One column of actions, like Netflix: Play, then the rest as a list.
         val buttons = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        buttons.addView(playButton, linearLp(dp(340), WRAP).margins(b = dp(8)))
+        buttons.addView(playButton, linearLp(dp(340), WRAP).margins(b = dp(6)))
         listOf(restartButton, episodesButton, collectionButton, similarButton, audioButton, listButtonView, creditsButton).forEach {
-            buttons.addView(it, linearLp(dp(340), WRAP).margins(b = dp(2)))
+            it.setPadding(dp(18), dp(6), dp(22), dp(6))
+            (it.findViewWithTag<TextView>("label"))?.textSize = 14f
+            buttons.addView(it, linearLp(dp(340), WRAP))
         }
-        addView(buttons, linearLp(WRAP, WRAP).margins(t = dp(20)))
+        addView(buttons, linearLp(WRAP, WRAP).margins(t = dp(14)))
     }
 
     private var collection: List<BaseItem> = emptyList()
