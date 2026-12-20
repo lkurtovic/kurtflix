@@ -20,7 +20,7 @@ data class TrackRef(val group: Tracks.Group, val index: Int) {
 }
 
 data class AudioOption(val ref: TrackRef, val lang: String?, val original: Boolean, val described: Boolean, val label: String, val shortLabel: String)
-data class SubOption(val ref: TrackRef, val lang: String?, val forced: Boolean, val cc: Boolean, val label: String)
+data class SubOption(val ref: TrackRef, val lang: String?, val forced: Boolean, val cc: Boolean, val label: String, val added: Boolean = false)
 
 /** "English with Croatian Subtitles" style shortcut shown on the control bar. */
 data class Preset(val audio: AudioOption, val sub: SubOption?, val label: String)
@@ -66,9 +66,16 @@ object TrackLanguages {
                 val cc = f.roleFlags and (C.ROLE_FLAG_CAPTION or C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0 ||
                     listOf("sdh", "cc", "hearing").any { f.label?.contains(it, true) == true }
                 val base = name(f.language) ?: f.label?.takeIf { it.isNotBlank() } ?: "Subtitles ${i + 1}"
-                val file = f.id?.contains("file-") == true
+                val added = f.id?.contains("file-") == true
                 SubOption(r, norm(f.language), forced, cc,
-                    base + (if (cc) " (CC)" else "") + (if (forced) " (Forced)" else "") + (if (file) " (File)" else ""))
+                    base + (if (cc) " (CC)" else "") + (if (forced) " (Forced)" else "") + (if (added) " (Added)" else ""),
+                    added)
+            }
+            .let { list ->
+                // Keep each language together (a subtitle file you added sits with the others in
+                // its language, first among them) instead of at the very bottom.
+                val order = list.map { it.lang ?: "?" }.distinct()
+                list.sortedWith(compareBy({ order.indexOf(it.lang ?: "?") }, { if (it.added) 0 else 1 }))
             }
 
     fun selectedAudio(p: Player): TrackRef? = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
@@ -83,7 +90,8 @@ object TrackLanguages {
      */
     fun presets(p: Player): List<Preset> {
         val subs = subtitleOptions(p).filter { !it.forced }
-        fun bestSub(lang: String) = subs.filter { it.lang == lang }.minByOrNull { if (it.cc) 1 else 0 }
+        // A subtitle file you added yourself wins, then normal ones, then CC.
+        fun bestSub(lang: String) = subs.filter { it.lang == lang }.minByOrNull { (if (it.added) 0 else 2) + (if (it.cc) 1 else 0) }
         val hrSub = bestSub("hr"); val enSub = bestSub("en")
         // One track per language: the original one if it's English/Croatian, else the one with most channels.
         val audios = audioOptions(p).filter { !it.described && it.lang in setOf("en", "hr") }
