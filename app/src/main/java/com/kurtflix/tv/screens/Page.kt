@@ -228,8 +228,8 @@ class HeroView(
     private val logo = ImageView(context).apply {
         adjustViewBounds = true
         scaleType = ImageView.ScaleType.FIT_START
-        maxWidth = dp(340)
-        maxHeight = dp(110)
+        maxWidth = dp(380)
+        maxHeight = dp(130)
     }
     private val titleText = context.text(TextKind.Display, maxLines = 2)
     private val meta = context.text(TextKind.Meta)
@@ -240,7 +240,8 @@ class HeroView(
     private var current: BaseItem? = null
 
     init {
-        layoutParams = RecyclerView.LayoutParams(MATCH, dp(350)).apply { rightMargin = dp(30) }
+        // Netflix-sized: ~70% of the screen high, from the menu almost to the right edge.
+        layoutParams = RecyclerView.LayoutParams(MATCH, dp(385)).apply { rightMargin = dp(18); bottomMargin = dp(34) }
         background = ColorDrawable(Palette.SURFACE)
         roundCorners(dp(22).toFloat())
         foreground = rounded(Color.TRANSPARENT, dp(22).toFloat(), dp(1), 0x55FFFFFF)
