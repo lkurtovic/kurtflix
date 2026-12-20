@@ -96,11 +96,11 @@ class RowRecyclerView(context: Context) : RecyclerView(context) {
                     when {
                         p == newPos -> (c as? CardView)?.crossfadeFrom(oldPicture)
                         p < newPos -> Unit                                   // the card you passed just peeks out
-                        dir < 0 && p == newPos + 1 -> { c.alpha = 0f; c.animate().alpha(1f).setDuration(170).start() }
+                        dir < 0 && p == newPos + 1 -> { c.alpha = 0f; c.animate().alpha(1f).setDuration(200).withLayer().start() }
                         else -> {
                             c.translationX = (if (dir > 0) shift else -shift).toFloat()
-                            c.animate().translationX(0f).setDuration(190)
-                                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+                            c.animate().translationX(0f).setDuration(230)
+                                .setInterpolator(android.view.animation.DecelerateInterpolator(1.8f)).withLayer().start()
                         }
                     }
                 }

@@ -86,7 +86,7 @@ class NavRailView(
             background = focusedStates(rounded(Color.WHITE, dp(12).toFloat()), ColorDrawable(Color.TRANSPARENT))
             setOnClickListener { onProfile() }
         }
-        profileBox.addView(avatar(context, session, 30), linearLp(dp(30), dp(30)))
+        profileBox.addView(avatar(context, session, 26), linearLp(dp(26), dp(26)))
         profileTexts.orientation = LinearLayout.VERTICAL
         profileTexts.visibility = GONE
         profileTexts.addView(context.text(TextKind.Button, session.userName).apply {
@@ -97,12 +97,12 @@ class NavRailView(
         })
         profileTexts.isDuplicateParentStateEnabled = true
         profileBox.addView(profileTexts, linearLp(WRAP, WRAP).margins(l = dp(10), r = dp(10)))
-        addView(profileBox, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(17), t = dp(46)))
+        addView(profileBox, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(16), t = dp(40)))
 
         // ---- section pill
         pill.orientation = LinearLayout.VERTICAL
-        pill.setPadding(dp(5), dp(8), dp(5), dp(8))
-        pill.background = rounded(RAIL_COLOR, dp(14).toFloat(), dp(1), 0x26FFFFFF)
+        pill.setPadding(dp(4), dp(6), dp(4), dp(6))
+        pill.background = rounded(RAIL_COLOR, dp(12).toFloat(), dp(1), 0x26FFFFFF)
         pill.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         Section.entries.forEach { section ->
             val row = LinearLayout(context).apply {
@@ -110,8 +110,8 @@ class NavRailView(
                 gravity = Gravity.CENTER_VERTICAL
                 isFocusable = true
                 isClickable = true
-                setPadding(dp(8), 0, dp(8), 0)
-                background = focusedStates(rounded(Color.WHITE, dp(9).toFloat()), ColorDrawable(Color.TRANSPARENT))
+                setPadding(dp(5), 0, dp(5), 0)
+                background = focusedStates(rounded(Color.WHITE, dp(8).toFloat()), ColorDrawable(Color.TRANSPARENT))
                 setOnClickListener { onSelect(section) }
             }
             val colors = focusedColors(Palette.DARK_TEXT, 0xFFC9CCD6.toInt())
@@ -120,7 +120,7 @@ class NavRailView(
                 imageTintList = colors
                 isDuplicateParentStateEnabled = true
                 tag = "icon"
-            }, linearLp(dp(18), dp(18)))
+            }, linearLp(dp(17), dp(17)))
             val label = context.text(TextKind.Button, section.label).apply {
                 setTextColor(colors)
                 isDuplicateParentStateEnabled = true
@@ -128,10 +128,10 @@ class NavRailView(
             }
             labels += label
             row.addView(label, linearLp(WRAP, WRAP).margins(l = dp(16)))
-            pill.addView(row, linearLp(MATCH, dp(36)).margins(b = dp(2)))
+            pill.addView(row, linearLp(MATCH, dp(30)).margins(b = dp(2)))
             items[section] = row
         }
-        addView(pill, frameLp(WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START).margins(l = dp(10), t = dp(50)))
+        addView(pill, frameLp(WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START).margins(l = dp(16), t = dp(20)))
 
         refreshSelection()
     }
@@ -162,7 +162,7 @@ class NavRailView(
         items.forEach { (section, row) ->
             // Collapsed: only the always-on icons plus the page you're on. Open: everything.
             row.visibility = if (expanded || section.always || section == selected) VISIBLE else GONE
-            row.setPadding(dp(if (expanded) 14 else 8), 0, dp(if (expanded) 22 else 8), 0)
+            row.setPadding(dp(if (expanded) 12 else 5), 0, dp(if (expanded) 20 else 5), 0)
             val icon = row.findViewWithTag<ImageView>("icon")
             val color = if (section == selected) Color.WHITE else 0xFFC9CCD6.toInt()
             if (!row.isFocused) icon.imageTintList = focusedColors(Palette.DARK_TEXT, color)
@@ -178,9 +178,9 @@ class NavRailView(
         expanded = value
         labels.forEach { it.visibility = if (value) VISIBLE else GONE }
         profileTexts.visibility = if (value) VISIBLE else GONE
-        pill.background = rounded(RAIL_COLOR, dp(14).toFloat(), dp(1), 0x26FFFFFF)
+        pill.background = rounded(RAIL_COLOR, dp(12).toFloat(), dp(1), 0x26FFFFFF)
         (pill.layoutParams as LayoutParams).width = if (value) dp(240) else WRAP
-        pill.setPadding(dp(if (value) 10 else 5), dp(if (value) 12 else 8), dp(if (value) 10 else 5), dp(if (value) 12 else 8))
+        pill.setPadding(dp(if (value) 10 else 4), dp(if (value) 12 else 6), dp(if (value) 10 else 4), dp(if (value) 12 else 6))
         scrim.animate().alpha(if (value) 1f else 0f).setDuration(150).start()
         layoutParams = layoutParams.apply { width = if (value) dp(420) else dp(RAIL_COLLAPSED_DP) }
         refreshSelection()

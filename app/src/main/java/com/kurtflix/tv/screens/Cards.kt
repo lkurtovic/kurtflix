@@ -25,9 +25,9 @@ import com.kurtflix.tv.data.Images
 
 /** Card sizes (dp). The focused card is almost half the screen wide, like Netflix. */
 object CardSize {
-    const val HEIGHT = 260
-    const val POSTER = 173
-    const val WIDE = 462
+    const val HEIGHT = 274
+    const val POSTER = 182
+    const val WIDE = 487
     const val GAP = 12
 }
 
@@ -192,8 +192,13 @@ class CardView(context: Context) : FrameLayout(context) {
         val d = previous?.constantState?.newDrawable()?.mutate() ?: return
         val ghost = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageDrawable(d) }
         wide.addView(ghost, 1, frameLp(MATCH, MATCH))
-        ghost.animate().alpha(0f).setDuration(190).setInterpolator(android.view.animation.DecelerateInterpolator())
-            .withEndAction { wide.removeView(ghost) }.start()
+        // Lay it out right now: added during a draw it would otherwise only appear a frame
+        // later — new picture, old picture, new picture = the flicker.
+        val w = dp(CardSize.WIDE); val h = dp(CardSize.HEIGHT)
+        ghost.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        ghost.layout(0, 0, w, h)
+        ghost.animate().alpha(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator())
+            .withLayer().withEndAction { wide.removeView(ghost) }.start()
     }
 
     fun setFocusedLook(focused: Boolean) {
