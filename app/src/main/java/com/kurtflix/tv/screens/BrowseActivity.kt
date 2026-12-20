@@ -28,6 +28,7 @@ class BrowseActivity : ComponentActivity() {
 
     companion object {
         /** Home shows one row per library, in this order (names compared without accents/case). */
+        val BILLBOARD_LIBRARIES = listOf("filmovi", "anime", "shows")
         val LIBRARY_ORDER = listOf("anime", "shows", "filmovi", "collections", "domaci", "cartoons", "memories")
 
         fun normalize(name: String) = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
@@ -206,6 +207,22 @@ class BrowseActivity : ComponentActivity() {
         focusContent()
     }
 
+    /**
+     * Home billboard: the 5 newest (by release year) from Filmovi, Anime and Shows,
+     * interleaved film → anime → show → film…, rotating every 10 s.
+     */
+    private suspend fun homeBillboard(): PageItem.Hero? = coroutineScope {
+        val libs = runCatching { library.libraries() }.getOrDefault(emptyList())
+        val groups = BILLBOARD_LIBRARIES.mapNotNull { wanted -> libs.firstOrNull { normalize(it.name) == wanted } }
+            .map { lib -> async { runCatching { library.libraryItems(lib, limit = 5, withBackdrop = true) }.getOrDefault(emptyList()) } }
+            .awaitAll()
+        val order = (0 until 5).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }
+        if (order.isEmpty()) return@coroutineScope null
+        // Full details (logo, quality badges) for each, in parallel.
+        val detailed = order.map { item -> async { runCatching { library.item(item.id) }.getOrDefault(item) } }.awaitAll()
+        PageItem.Hero(detailed.first(), detailed)
+    }
+
     private fun typesFor(s: Section) = when (s) {
         Section.Shows -> "Series"
         Section.Movies -> "Movie"
@@ -220,6 +237,7 @@ class BrowseActivity : ComponentActivity() {
         val minYear: Int? = null
         val heroJob = async {
             if (s == Section.MyList) null
+            else if (s == Section.Home) homeBillboard()
             else runCatching {
                 val pick = library.random(types, limit = 10, hasBackdrop = true, minYear = minYear).firstOrNull()
                 pick?.let { runCatching { library.item(it.id) }.getOrDefault(it) }
@@ -252,7 +270,7 @@ class BrowseActivity : ComponentActivity() {
         }
 
         buildList {
-            heroJob.await()?.let { add(PageItem.Hero(it)) }
+            heroJob.await()?.let { add(it as? PageItem.Hero ?: PageItem.Hero(it as BaseItem)) }
             (fixed + genreRows).filter { it.items.isNotEmpty() }.forEach { add(PageItem.Row(it)) }
         }
     }

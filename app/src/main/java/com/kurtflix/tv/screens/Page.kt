@@ -26,7 +26,8 @@ data class RowData(val title: String, val items: List<BaseItem>, val continueWat
 
 /** What a vertical page is made of. */
 sealed interface PageItem {
-    data class Hero(val item: BaseItem) : PageItem
+    /** The billboard; with more than one item it rotates through [pool]. */
+    data class Hero(val item: BaseItem, val pool: List<BaseItem> = listOf(item)) : PageItem
     data class Row(val row: RowData) : PageItem
     /** A one-off view built by the screen itself (e.g. the details header). */
     class Custom(val key: String, val view: View) : PageItem
@@ -85,7 +86,7 @@ class PageAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val it = items[position]) {
-            is PageItem.Hero -> (holder as HeroHolder).hero.bind(it.item)
+            is PageItem.Hero -> (holder as HeroHolder).hero.bindPool(it.pool)
             is PageItem.Row -> (holder as RowHolder).row.bind(it.row)
             is PageItem.Custom -> {}
         }
@@ -247,6 +248,44 @@ class HeroView(
         var trailerSource: (suspend (String) -> List<String>)? = null
         private const val TRAILER_DELAY_MS = 3_000L
         private val trailerCache = mutableMapOf<String, String?>()
+        private const val ROTATE_MS = 10_000L
+        /** Where the rotation was, so coming back to Home continues instead of restarting. */
+        private var rotationIndex = 0
+    }
+
+    // ---- rotation through the billboard pool (Home: newest from Filmovi, Anime, Shows)
+    private var pool: List<BaseItem> = emptyList()
+    private var rotateJob: kotlinx.coroutines.Job? = null
+
+    fun bindPool(items: List<BaseItem>) {
+        if (items.isEmpty()) return
+        val samePool = items.map { it.id } == pool.map { it.id }
+        pool = items
+        if (!samePool) rotationIndex %= items.size
+        bind(items[rotationIndex % items.size])
+        scheduleRotation()
+    }
+
+    private fun scheduleRotation() {
+        rotateJob?.cancel()
+        if (pool.size < 2) return
+        val sc = scope ?: return
+        rotateJob = sc.launch {
+            while (true) {
+                kotlinx.coroutines.delay(ROTATE_MS)
+                // Wait while a trailer is playing or about to start.
+                while (player != null || trailerJob?.isActive == true) kotlinx.coroutines.delay(1_000)
+                if (!hasWindowFocus()) continue
+                rotationIndex = (rotationIndex + 1) % pool.size
+                val next = pool[rotationIndex]
+                // Fade the text out, swap, fade back in; the picture crossfades.
+                val text = listOf(logo, titleText, meta, overview, badges)
+                text.forEach { it.animate().alpha(0f).setDuration(250).start() }
+                kotlinx.coroutines.delay(260)
+                bind(next)
+                text.forEach { it.animate().alpha(1f).setDuration(350).start() }
+            }
+        }
     }
 
     // ---- trailer: starts 3 s after the billboard gets focus, stops as soon as focus leaves.
@@ -271,6 +310,7 @@ class HeroView(
         super.onAttachedToWindow()
         scope = kotlinx.coroutines.MainScope()
         viewTreeObserver.addOnGlobalFocusChangeListener(focusWatcher)
+        scheduleRotation()
     }
 
     override fun onDetachedFromWindow() {
@@ -393,7 +433,16 @@ class HeroView(
         if (current?.id != item.id) stopTrailer(fade = false)
         current = item
         if (hasFocusInside()) scheduleTrailer()
-        backdrop.load(Images.backdrop(item)) { crossfade(200) }
+        backdrop.load(Images.backdrop(item)) {
+            crossfade(600)
+            placeholderMemoryCacheKey(backdrop.result?.memoryCacheKey)   // crossfade from the previous picture
+        }
+        // Warm up the next picture so the swap is instant.
+        if (pool.size > 1) pool[(rotationIndex + 1) % pool.size].let { next ->
+            Images.backdrop(next)?.let { url ->
+                coil.Coil.imageLoader(context).enqueue(coil.request.ImageRequest.Builder(context).data(url).build())
+            }
+        }
         val logoUrl = Images.logo(item)
         titleText.text = item.name
         if (logoUrl != null) {

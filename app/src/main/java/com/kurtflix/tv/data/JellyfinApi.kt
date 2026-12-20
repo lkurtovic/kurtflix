@@ -223,21 +223,23 @@ class JellyfinApi(private val store: SessionStore) : Library {
         }.getOrDefault(emptyList())
     }
 
-    override suspend fun libraryItems(library: BaseItem, limit: Int): List<BaseItem> = items(
-        mapOf(
-            "parentId" to library.id,
-            "recursive" to true,
-            "includeItemTypes" to when (library.collectionType) {
+    override suspend fun libraryItems(library: BaseItem, limit: Int, withBackdrop: Boolean): List<BaseItem> = items(
+        buildMap {
+            put("parentId", library.id)
+            put("recursive", true)
+            put("includeItemTypes", when (library.collectionType) {
                 "movies" -> "Movie"
                 "tvshows" -> "Series"
                 "boxsets" -> "BoxSet"
                 "homevideos" -> "Video,Movie"
                 else -> "Movie,Series,BoxSet,Video"
-            },
-            "sortBy" to "ProductionYear,PremiereDate,SortName",
-            "sortOrder" to "Descending,Descending,Ascending",
-            "limit" to limit,
-        )
+            })
+            put("sortBy", "ProductionYear,PremiereDate,SortName")
+            put("sortOrder", "Descending,Descending,Ascending")
+            put("limit", limit)
+            if (withBackdrop) put("imageTypes", "Backdrop")
+        }
+    )
     )
 
     override suspend fun children(parentId: String): List<BaseItem> = items(

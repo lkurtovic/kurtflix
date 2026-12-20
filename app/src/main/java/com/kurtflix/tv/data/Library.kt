@@ -15,7 +15,7 @@ interface Library {
     /** The user's libraries (Jellyfin "views"). */
     suspend fun libraries(): List<BaseItem>
     /** Everything in one library, newest release year first. */
-    suspend fun libraryItems(library: BaseItem, limit: Int = 60): List<BaseItem>
+    suspend fun libraryItems(library: BaseItem, limit: Int = 60, withBackdrop: Boolean = false): List<BaseItem>
     /** The films/shows inside a collection, in release order. */
     suspend fun children(parentId: String): List<BaseItem>
     /** Anime: from a library with "anime" in its name, otherwise by the Anime genre. */

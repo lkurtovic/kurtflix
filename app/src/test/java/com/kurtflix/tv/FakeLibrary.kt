@@ -32,7 +32,7 @@ object FakeLibrary : Library {
     override suspend fun libraries() = listOf("Anime", "Shows", "Filmovi").mapIndexed { i, n ->
         com.kurtflix.tv.data.BaseItem(id = "lib$i", name = n, type = "CollectionFolder")
     }
-    override suspend fun libraryItems(library: com.kurtflix.tv.data.BaseItem, limit: Int) = when (library.name) {
+    override suspend fun libraryItems(library: com.kurtflix.tv.data.BaseItem, limit: Int, withBackdrop: Boolean) = when (library.name) {
         "Shows", "Anime" -> FakeData.shows
         else -> FakeData.recentlyAdded
     }
