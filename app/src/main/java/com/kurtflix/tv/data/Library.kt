@@ -1,5 +1,9 @@
 package com.kurtflix.tv.data
 
+import kotlinx.coroutines.awaitAll
+
+import kotlinx.coroutines.async
+
 /**
  * Everything the browsing screens need from the media library.
  * The real one talks to Jellyfin ([JellyfinApi]); tests use a fake one with sample titles.
@@ -7,6 +11,25 @@ package com.kurtflix.tv.data
 interface Library {
     suspend fun resume(limit: Int = 20): List<BaseItem>
     suspend fun nextUp(limit: Int = 20): List<BaseItem>
+    /** When you last watched something of this series (for ordering Continue Watching). */
+    suspend fun seriesLastWatched(seriesId: String): String? = null
+
+    /**
+     * Netflix-style Continue Watching: things you stopped half-way plus the next episode
+     * of shows you're following, newest first, one card per show.
+     */
+    suspend fun continueWatching(): List<BaseItem> = kotlinx.coroutines.coroutineScope {
+        val resumeJob = async { runCatching { resume() }.getOrDefault(emptyList()) }
+        val nextJob = async { runCatching { nextUp() }.getOrDefault(emptyList()) }
+        val resume = resumeJob.await(); val next = nextJob.await()
+        val resumeIds = resume.map { it.id }.toSet()
+        val resumeShows = resume.mapNotNull { it.seriesId }.toSet()
+        val extra = next.filter { it.id !in resumeIds && it.seriesId !in resumeShows }.take(15)
+        val extraDates = extra.map { e -> async { e.seriesId?.let { runCatching { seriesLastWatched(it) }.getOrNull() } } }.awaitAll()
+        val dated = resume.map { it to it.userData?.lastPlayedDate } + extra.zip(extraDates)
+        // ISO dates sort correctly as text; items without a date go last, keeping their order.
+        dated.sortedByDescending { it.second ?: "" }.map { it.first }
+    }
     suspend fun latest(types: String, limit: Int = 24, minYear: Int? = null): List<BaseItem>
     suspend fun topRated(types: String, limit: Int = 24, minYear: Int? = null): List<BaseItem>
     suspend fun favorites(types: String = "Movie,Series", limit: Int = 50): List<BaseItem>

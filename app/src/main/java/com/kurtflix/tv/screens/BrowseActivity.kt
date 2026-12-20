@@ -273,8 +273,7 @@ class BrowseActivity : ComponentActivity() {
         }
         val fixed = when (s) {
             Section.Home -> listOf(
-                async { row("Continue Watching", cw = true) { library.resume() } },
-                async { row("Next Up", cw = true) { library.nextUp() } },
+                async { row("Continue Watching", cw = true) { library.continueWatching() } },
             ) + orderLibraries(runCatching { library.libraries() }.getOrDefault(emptyList()))
                 .map { lib -> async { row(lib.name) { library.libraryItems(lib) } } }
             Section.Shows, Section.Movies -> listOf(
@@ -313,8 +312,7 @@ class BrowseActivity : ComponentActivity() {
             runCatching {
                 when (s) {
                     Section.Home -> {
-                        fresh["Continue Watching"] = library.resume()
-                        fresh["Next Up"] = library.nextUp()
+                        fresh["Continue Watching"] = library.continueWatching()
                         fresh["My List"] = library.favorites()
                     }
                     Section.Shows -> fresh["My List"] = library.favorites("Series")

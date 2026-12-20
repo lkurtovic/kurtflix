@@ -166,6 +166,18 @@ class JellyfinApi(private val store: SessionStore) : Library {
         ).items
     }
 
+    override suspend fun seriesLastWatched(seriesId: String): String? = items(
+        mapOf(
+            "parentId" to seriesId,
+            "recursive" to true,
+            "includeItemTypes" to "Episode",
+            "filters" to "IsPlayed",
+            "sortBy" to "DatePlayed",
+            "sortOrder" to "Descending",
+            "limit" to 1,
+        )
+    ).firstOrNull()?.userData?.lastPlayedDate
+
     /** "2021,2022,...,next year" for Jellyfin's years filter. */
     private fun years(minYear: Int?): String? =
         minYear?.let { (it..java.time.Year.now().value + 1).joinToString(",") }

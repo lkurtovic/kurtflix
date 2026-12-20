@@ -114,6 +114,34 @@ class PageAdapter(
  * (the menu on Home).
  */
 class PageRecyclerView(context: Context, private val leftExit: (() -> View?)?) : RecyclerView(context) {
+
+    /**
+     * Moving up/down between rows: the page still pins the new row instantly (so it's
+     * never behind), but everything then glides the last bit into place (~0.27 s),
+     * starting from where the row was on screen — smooth instead of a jump.
+     */
+    override fun requestChildFocus(child: View?, focused: View?) {
+        val previous = focusedChild
+        val before = child?.let { it.top + it.translationY }
+        super.requestChildFocus(child, focused)
+        if (child == null || before == null || previous == null || child === previous) return
+        viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                viewTreeObserver.removeOnPreDrawListener(this)
+                val dy = before - child.top
+                if (kotlin.math.abs(dy) < 2f) return true
+                for (i in 0 until childCount) {
+                    val c = getChildAt(i)
+                    c.animate().cancel()
+                    c.translationY = dy
+                    c.animate().translationY(0f).setDuration(270)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.8f)).start()
+                }
+                return true
+            }
+        })
+    }
+
     override fun focusSearch(focused: View?, direction: Int): View? {
         val next = super.focusSearch(focused, direction)
         if (direction != View.FOCUS_LEFT || focused == null || leftExit == null) return next
