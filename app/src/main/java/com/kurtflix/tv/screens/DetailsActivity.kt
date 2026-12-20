@@ -49,14 +49,24 @@ class DetailsActivity : ComponentActivity() {
     private val director by lazy { text(TextKind.Small) }
     private val playButton by lazy { pillButton("Play", R.drawable.ic_play) { onPlay(fromStart = false) } }
     private val restartButton by lazy { listButton("Play from beginning", R.drawable.ic_replay) { onPlay(fromStart = true) } }
-    private val episodesButton by lazy { listButton("Episodes & Seasons", R.drawable.ic_list) { openEpisodes() } }
+    private val episodesButton by lazy { listButton("More Episodes", R.drawable.ic_episodes) { openEpisodes() } }
+    private val collectionButton by lazy { listButton("In This Collection", R.drawable.ic_episodes) { openRowPanel("In This Collection", collection) } }
+    private val similarButton by lazy { listButton("More Like This", R.drawable.ic_grid) { openSimilar() } }
+    private val audioButton by lazy { listButton("Audio & Subtitles", R.drawable.ic_subtitles) { openAudioSubtitles() } }
     private val listButtonView by lazy { listButton("Add to My List", R.drawable.ic_add) { toggleFavorite() } }
+    private val creditsButton by lazy { listButton("Credits & More Info", R.drawable.ic_info) { openCredits() } }
+
+    // Netflix-style sub-pages (More Like This, Audio & Subtitles, Credits) open over the page.
+    private lateinit var root: FrameLayout
+    private var panel: View? = null
+    private var panelOpener: View? = null
+    private var similar: List<BaseItem>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         itemId = intent.getStringExtra(EXTRA_ID) ?: return finish()
 
-        val root = FrameLayout(this).apply { setBackgroundColor(Palette.BG) }
+        root = FrameLayout(this).apply { setBackgroundColor(Palette.BG) }
         backdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         root.addView(backdrop, frameLp(MATCH, MATCH))
         root.addView(View(this).apply {
@@ -76,6 +86,10 @@ class DetailsActivity : ComponentActivity() {
         if (Perf.SHOW_HUD) Perf.attachHud(this)
 
         load(focus = true)
+
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (panel != null) closePanel() else finish() }
+        })
     }
 
     override fun onResume() {
@@ -99,11 +113,12 @@ class DetailsActivity : ComponentActivity() {
         addView(overview, linearLp(dp(520), WRAP).margins(t = dp(8)))
         addView(cast, linearLp(dp(520), WRAP).margins(t = dp(10)))
         addView(director, linearLp(dp(520), WRAP))
+        // One column of actions, like Netflix: Play, then the rest as a list.
         val buttons = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        buttons.addView(playButton, linearLp(dp(320), WRAP).margins(b = dp(6)))
-        buttons.addView(restartButton, linearLp(WRAP, WRAP).margins(b = dp(2)))
-        buttons.addView(episodesButton, linearLp(WRAP, WRAP).margins(b = dp(2)))
-        buttons.addView(listButtonView, linearLp(WRAP, WRAP))
+        buttons.addView(playButton, linearLp(dp(340), WRAP).margins(b = dp(8)))
+        listOf(restartButton, episodesButton, collectionButton, similarButton, audioButton, listButtonView, creditsButton).forEach {
+            buttons.addView(it, linearLp(dp(340), WRAP).margins(b = dp(2)))
+        }
         addView(buttons, linearLp(WRAP, WRAP).margins(t = dp(20)))
     }
 
@@ -126,15 +141,7 @@ class DetailsActivity : ComponentActivity() {
                 }
                 fillHeader(loaded)
                 status.visibility = View.GONE
-                if (adapter.itemCount == 0) {
-                    val similar = if (loaded.isCollection) emptyList()
-                        else runCatching { library.similar(itemId) }.getOrDefault(emptyList())
-                    adapter.submit(buildList {
-                        add(PageItem.Custom("header", header))
-                        if (collection.isNotEmpty()) add(PageItem.Row(RowData("In This Collection", collection)))
-                        if (similar.isNotEmpty()) add(PageItem.Row(RowData("More Like This", similar)))
-                    })
-                }
+                if (adapter.itemCount == 0) adapter.submit(listOf(PageItem.Custom("header", header)))
                 if (focus) page.postDelayed({ playButton.requestFocus() }, 60)
             } catch (e: Exception) {
                 status.text = "Couldn't load: ${e.message}"
@@ -196,6 +203,9 @@ class DetailsActivity : ComponentActivity() {
         )
         restartButton.visibility = if (target != null && target.resumeTicks > 0) View.VISIBLE else View.GONE
         episodesButton.visibility = if (it.isSeries) View.VISIBLE else View.GONE
+        collectionButton.visibility = if (it.isCollection && collection.isNotEmpty()) View.VISIBLE else View.GONE
+        similarButton.visibility = if (it.isCollection) View.GONE else View.VISIBLE
+        audioButton.visibility = if (it.isCollection) View.GONE else View.VISIBLE
         updateFavoriteButton()
     }
 
@@ -225,6 +235,121 @@ class DetailsActivity : ComponentActivity() {
                 updateFavoriteButton()
             }
         }
+    }
+
+    // ---------------------------------------------------------------- sub-pages
+
+    private fun openPanel(content: View, focus: View?) {
+        closePanel(restore = false)
+        panelOpener = currentFocus
+        val layer = FrameLayout(this).apply {
+            background = gradient(GradientDrawable.Orientation.LEFT_RIGHT, 0xF50B0D12.toInt(), 0xE60B0D12.toInt(), 0xB30B0D12.toInt())
+            isClickable = true
+        }
+        layer.addView(content, frameLp(MATCH, MATCH))
+        page.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        root.addView(layer, frameLp(MATCH, MATCH))
+        panel = layer
+        (focus ?: content).let { v -> v.post { v.requestFocus() } }
+    }
+
+    private fun closePanel(restore: Boolean = true) {
+        val p = panel ?: return
+        root.removeView(p)
+        panel = null
+        page.descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+        if (restore) (panelOpener ?: playButton).requestFocus()
+    }
+
+    private fun panelTitle(t: String) = text(TextKind.Title, t)
+
+    /** A titled row of cards (More Like This, In This Collection). */
+    private fun openRowPanel(title: String, items: List<BaseItem>) {
+        if (items.isEmpty()) return
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        val small = text(TextKind.Meta, item?.name ?: "").apply { setTextColor(Palette.TEXT_DIM) }
+        box.addView(small, linearLp(WRAP, WRAP).margins(l = dp(56), b = dp(4)))
+        val a = PageAdapter(contentStartPx = dp(56), onOpen = { open(it) }, onPlay = {})
+        val list = pageList(a, topPaddingPx = 0)
+        a.submit(listOf(PageItem.Row(RowData(title, items))))
+        box.addView(list, linearLp(MATCH, MATCH))
+        box.setPadding(0, dp(70), 0, 0)
+        openPanel(box, list)
+    }
+
+    private fun openSimilar() {
+        val cached = similar
+        if (cached != null) { openRowPanel("More Like This", cached); return }
+        lifecycleScope.launch {
+            val list = runCatching { library.similar(itemId) }.getOrDefault(emptyList())
+            similar = list
+            if (list.isEmpty()) openInfoPanel("More Like This", listOf("" to listOf("Nothing similar in your library yet.")))
+            else openRowPanel("More Like This", list)
+        }
+    }
+
+    /** Scrollable text page with sections: list of (heading, lines). */
+    private fun openInfoPanel(title: String, sections: List<Pair<String, List<String>>>, columns: Boolean = false) {
+        val scroll = android.widget.ScrollView(this).apply { isFocusable = true; isVerticalScrollBarEnabled = false }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(56), dp(50), dp(56), dp(50)) }
+        col.addView(panelTitle(title), linearLp(WRAP, WRAP).margins(b = dp(22)))
+        val body = LinearLayout(this).apply { orientation = if (columns) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
+        sections.filter { it.second.isNotEmpty() }.forEach { (heading, lines) ->
+            val sec = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            if (heading.isNotEmpty()) sec.addView(text(TextKind.RowTitle, heading), linearLp(WRAP, WRAP).margins(b = dp(8)))
+            lines.forEach { l -> sec.addView(text(TextKind.Body, l, maxLines = 3).apply { textSize = 15f }, linearLp(WRAP, WRAP).margins(b = dp(5))) }
+            body.addView(sec, if (columns) linearLp(dp(320), WRAP).margins(r = dp(40)) else linearLp(dp(700), WRAP).margins(b = dp(22)))
+        }
+        col.addView(body)
+        scroll.addView(col)
+        openPanel(scroll, scroll)
+    }
+
+    private fun openAudioSubtitles() {
+        val it = item ?: return
+        lifecycleScope.launch {
+            // A series has no streams itself: look at the episode you'd play.
+            val source = if (it.isSeries) nextEpisode?.let { e -> runCatching { library.item(e.id) }.getOrNull() } ?: it else it
+            val streams = source.mediaSources.firstOrNull()?.mediaStreams?.takeIf { s -> s.isNotEmpty() } ?: source.mediaStreams
+            fun lang(code: String?) = com.kurtflix.tv.ui.player.TrackLanguages.name(code)
+            val audio = streams.filter { s -> s.type == "Audio" }.map { s ->
+                val ch = when { (s.channels ?: 0) >= 8 -> " (7.1)"; (s.channels ?: 0) >= 6 -> " (5.1)"; else -> "" }
+                (lang(s.language) ?: s.title ?: s.displayTitle ?: "Unknown") + (if (s.isDefault) " [Original]" else "") + ch
+            }.distinct()
+            val subs = streams.filter { s -> s.type == "Subtitle" }.map { s ->
+                val name = lang(s.language) ?: s.title ?: s.displayTitle ?: "Unknown"
+                val t = (s.title ?: "").lowercase()
+                name + (if ("sdh" in t || "cc" in t) " (CC)" else "") + (if ("forced" in t) " (Forced)" else "")
+            }.distinct()
+            openInfoPanel(
+                "Audio & Subtitles",
+                listOf("Audio" to audio.ifEmpty { listOf("—") }, "Subtitles" to subs.ifEmpty { listOf("None") }),
+                columns = true,
+            )
+        }
+    }
+
+    private fun openCredits() {
+        val it = item ?: return
+        fun people(type: String) = it.people.filter { p -> p.type == type }.map { p -> p.name }
+        val details = buildList {
+            it.productionYear?.let { y -> add("Year: $y") }
+            if (it.genres.isNotEmpty()) add("Genres: " + it.genres.joinToString(", "))
+            it.officialRating?.let { r -> add("Maturity rating: $r") }
+            if (!it.isSeries) Format.duration(it.runTimeTicks)?.let { d -> add("Runtime: $d") }
+            if (it.studios.isNotEmpty()) add("Studio: " + it.studios.joinToString(", ") { s -> s.name })
+            Format.rating(it.communityRating)?.let { r -> add("Rating: ★ $r") }
+        }
+        openInfoPanel(
+            it.name,
+            listOf(
+                "Cast" to people("Actor").take(30),
+                "Director" to people("Director"),
+                "Writers" to people("Writer"),
+                "Producers" to people("Producer").take(8),
+                "More Info" to details,
+            ),
+        )
     }
 
     private fun open(other: BaseItem) {
