@@ -77,6 +77,10 @@ class SessionStore(context: Context) {
         _current.value = null
     }
 
+    /** Index into Avatars.ALL picked for this profile, or null. */
+    fun avatarIndex(userId: String): Int? = prefs.getInt("avatar_$userId", -1).takeIf { it >= 0 }
+    fun setAvatarIndex(userId: String, index: Int) { prefs.edit().putInt("avatar_$userId", index).apply() }
+
     /** The profile used before "Switch profiles" (Back on the picker returns to it). */
     val lastUserId: String? get() = prefs.getString("last_user", null)
 

@@ -243,7 +243,13 @@ fun ProfileImage(
             .background(color),
         contentAlignment = Alignment.Center,
     ) {
-        if (url != null) {
+        val local = com.kurtflix.tv.data.Avatars.forUser(com.kurtflix.tv.KurtflixApp.instance.sessions, userId)
+        if (local != null) {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(local), null, Modifier.size(size),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
+        } else if (url != null) {
             CoverImage(url, Modifier.size(size))
         } else {
             KText(name.take(1).uppercase(), KType.Title.copy(fontSize = (size.value * 0.5f).sp), maxLines = 1)

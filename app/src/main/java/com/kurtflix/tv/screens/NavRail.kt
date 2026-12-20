@@ -195,8 +195,14 @@ class NavRailView(
                 textSize = sizeDp * 0.45f
                 gravity = Gravity.CENTER
             }, frameLp(MATCH, MATCH))
+            val local = com.kurtflix.tv.data.Avatars.forUser(com.kurtflix.tv.KurtflixApp.instance.sessions, session.userId)
             val url = Images.userAvatar(session.serverUrl, session.userId, session.avatarTag)
-            if (url != null) {
+            if (local != null) {
+                box.addView(ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageResource(local)
+                }, frameLp(MATCH, MATCH))
+            } else if (url != null) {
                 box.addView(ImageView(context).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     load(url)

@@ -23,9 +23,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -200,18 +202,26 @@ fun ProfilesScreen(serverUrl: String, onChangeServer: () -> Unit) {
             public.filter { u -> saved.none { it.userId == u.id } }.map { ProfileEntry(it.id, it.name, it.primaryImageTag, null, it) }
     }
     var managing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Session?>(null) }
 
     fun pick(p: ProfileEntry) {
         val user = p.user
         when {
-            managing -> if (p.saved != null) {
-                app.sessions.forget(p.id)
-                savedVersion++
-            }
+            managing -> if (p.saved != null) editing = p.saved.copy(userName = p.name, avatarTag = p.tag)
             p.saved != null -> app.sessions.activate(p.saved.copy(avatarTag = p.tag, userName = p.name))
             user != null && !user.hasPassword -> signIn(user.name, "") { error = it }
             user != null -> askPasswordFor = user
         }
+    }
+
+    editing?.let { profile ->
+        EditProfileScreen(
+            serverUrl = serverUrl,
+            profile = profile,
+            onSignOut = { app.sessions.forget(profile.userId); savedVersion++; editing = null },
+            onDone = { savedVersion++; editing = null },
+        )
+        return
     }
 
     val pwUser = askPasswordFor
@@ -242,7 +252,7 @@ fun ProfilesScreen(serverUrl: String, onChangeServer: () -> Unit) {
             KText(if (managing) "Manage Profiles" else "Who's watching?", KType.Title.copy(fontSize = 30.sp))
             if (managing) {
                 Spacer(Modifier.height(8.dp))
-                KText("Choose a profile to sign it out of this TV", KType.Small, color = K.TextDim)
+                KText("Choose a profile to change its picture", KType.Small, color = K.TextDim)
             }
             Spacer(Modifier.height(30.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -257,7 +267,10 @@ fun ProfilesScreen(serverUrl: String, onChangeServer: () -> Unit) {
                             if (managing) Box(
                                 Modifier.size(110.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xB3000000)),
                                 contentAlignment = Alignment.Center,
-                            ) { KText(if (p.saved != null) "Sign out" else "—", KType.Button) }
+                            ) {
+                                if (p.saved != null) Image(Icons.Outlined.Edit, null, Modifier.size(40.dp), colorFilter = ColorFilter.tint(Color.White))
+                                else KText("Sign in first", KType.Small)
+                            }
                         }
                     }
                 }
@@ -286,6 +299,88 @@ fun ProfilesScreen(serverUrl: String, onChangeServer: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             KText(serverUrl, KType.Small, color = K.TextFaint)
         }
+    }
+}
+
+// ------------------------------------------------------------------ edit profile
+
+@Composable
+private fun EditProfileScreen(serverUrl: String, profile: Session, onSignOut: () -> Unit, onDone: () -> Unit) {
+    val app = KurtflixApp.instance
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var chosen by remember { mutableStateOf(app.sessions.avatarIndex(profile.userId)) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(150); runCatching { first.requestFocus() } }
+    androidx.activity.compose.BackHandler(onBack = onDone)
+
+    fun choose(index: Int) {
+        chosen = index
+        app.sessions.setAvatarIndex(profile.userId, index)
+        note = "Saving…"
+        scope.launch {
+            val png = context.resources.openRawResource(com.kurtflix.tv.data.Avatars.ALL[index]).use { it.readBytes() }
+            val ok = app.api.uploadAvatar(profile, png)
+            note = if (ok) "Saved — other Jellyfin apps will show it too" else "Saved on this TV"
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(K.Background), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                key(chosen) { ProfileImage(serverUrl, profile.userId, profile.avatarTag, profile.userName, 84.dp) }
+                Spacer(Modifier.width(18.dp))
+                Column {
+                    KText(profile.userName, KType.Title.copy(fontSize = 28.sp))
+                    KText("Choose a profile picture", KType.Small, color = K.TextDim)
+                }
+            }
+            Spacer(Modifier.height(26.dp))
+            com.kurtflix.tv.data.Avatars.ALL.chunked(6).forEachIndexed { r, line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    line.forEachIndexed { c, res ->
+                        val index = r * 6 + c
+                        AvatarChoice(
+                            res = res,
+                            selected = chosen == index,
+                            modifier = if (index == (chosen ?: 0)) Modifier.focusRequester(first) else Modifier,
+                            onClick = { choose(index) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+            KText(note ?: " ", KType.Small, color = K.TextDim)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Done", onClick = onDone, minWidth = 140.dp)
+                PillButton("Sign out of this TV", onClick = onSignOut)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvatarChoice(res: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .scale(if (focused) 1.1f else 1f)
+            .border(
+                3.dp,
+                when { focused -> Color.White; selected -> K.Accent; else -> Color.Transparent },
+                RoundedCornerShape(20.dp),
+            )
+            .padding(4.dp),
+    ) {
+        Image(
+            androidx.compose.ui.res.painterResource(res), null,
+            Modifier.size(88.dp).clip(RoundedCornerShape(16.dp)),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        )
     }
 }
 

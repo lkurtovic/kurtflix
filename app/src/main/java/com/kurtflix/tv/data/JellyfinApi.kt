@@ -120,6 +120,25 @@ class JellyfinApi(private val store: SessionStore) : Library {
         )
     }
 
+    /** Upload a PNG as this profile's picture on the server (so other Jellyfin apps show it too). */
+    suspend fun uploadAvatar(session: Session, png: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        val body = android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)
+        val deviceId = session.deviceId ?: store.deviceId
+        listOf(
+            url(session.serverUrl, "UserImage", mapOf("userId" to session.userId)),       // 10.9+
+            url(session.serverUrl, "Users/${session.userId}/Images/Primary"),            // older servers
+        ).any { target ->
+            runCatching {
+                val request = Request.Builder()
+                    .url(target)
+                    .header("Authorization", authHeader(session.token, deviceId))
+                    .post(body.toRequestBody("image/png".toMediaType()))
+                    .build()
+                http.newCall(request).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+        }
+    }
+
     // ---------------------------------------------------------------- home rows
 
     override suspend fun resume(limit: Int): List<BaseItem> = items(
