@@ -64,7 +64,10 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.maxHeapSize = "3g" }
+            all {
+                it.maxHeapSize = "3g"
+                it.testLogging { showStandardStreams = true }
+            }
         }
     }
 
