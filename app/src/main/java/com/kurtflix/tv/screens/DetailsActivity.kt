@@ -73,7 +73,7 @@ class DetailsActivity : ComponentActivity() {
         status = centerMessage("Loading…")
         root.addView(status, frameLp(MATCH, MATCH))
         setContentView(root)
-        Perf.attachHud(this)
+        if (Perf.SHOW_HUD) Perf.attachHud(this)
 
         load(focus = true)
     }

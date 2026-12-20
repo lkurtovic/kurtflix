@@ -23,6 +23,9 @@ import java.util.concurrent.ConcurrentHashMap
  *  - server:  how long the last Jellyfin API call took
  */
 object Perf {
+    /** Set to true to show the diagnostics box in the top-right corner again. */
+    const val SHOW_HUD = false
+
     // images
     private val starts = ConcurrentHashMap<ImageRequest, Long>()
     @Volatile var imagesInFlight = 0

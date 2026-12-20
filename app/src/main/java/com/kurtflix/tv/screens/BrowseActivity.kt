@@ -66,7 +66,7 @@ class BrowseActivity : ComponentActivity() {
         rail = NavRailView(this, session, onSelect = ::selectSection, onProfile = ::switchProfile)
         root.addView(rail, frameLp(dp(RAIL_COLLAPSED_DP), MATCH, Gravity.START))
         setContentView(root)
-        Perf.attachHud(this)
+        if (Perf.SHOW_HUD) Perf.attachHud(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
