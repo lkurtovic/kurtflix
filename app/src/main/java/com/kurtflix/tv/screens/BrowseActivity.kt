@@ -78,7 +78,8 @@ class BrowseActivity : ComponentActivity() {
         }
         // The page runs under the menu so the card you scrolled past still peeks out on the left (like Netflix).
         adapter = PageAdapter(contentStartPx = dp(RAIL_COLLAPSED_DP + 6), onOpen = ::open, onPlay = ::play)
-        page = pageList(adapter, topPaddingPx = dp(30), leftExit = { if (::rail.isInitialized) rail.entryView() else null })
+        // Whatever has focus sits this far down the screen (Netflix keeps the row well below the top).
+        page = pageList(adapter, topPaddingPx = dp(8), leftExit = { if (::rail.isInitialized) rail.entryView() else null }, pinOffsetPx = dp(52))
         content.addView(page, frameLp(MATCH, MATCH))
         status = centerMessage("Loading…")
         content.addView(status, frameLp(MATCH, MATCH))

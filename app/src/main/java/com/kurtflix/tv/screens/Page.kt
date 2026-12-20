@@ -135,9 +135,9 @@ class PageRecyclerView(context: Context, private val leftExit: (() -> View?)?) :
 }
 
 /** Creates the standard vertical page list used by Home, Details, etc. */
-fun Context.pageList(adapter: PageAdapter, topPaddingPx: Int, leftExit: (() -> View?)? = null): RecyclerView =
+fun Context.pageList(adapter: PageAdapter, topPaddingPx: Int, leftExit: (() -> View?)? = null, pinOffsetPx: Int = 0): RecyclerView =
     PageRecyclerView(this, leftExit).apply {
-        layoutManager = PinLayoutManager(context, RecyclerView.VERTICAL)
+        layoutManager = PinLayoutManager(context, RecyclerView.VERTICAL, pinOffsetPx)
         this.adapter = adapter
         itemAnimator = null
         clipToPadding = false
@@ -398,7 +398,7 @@ class HeroView(
 
     init {
         // Netflix-sized: ~70% of the screen high, from the menu almost to the right edge.
-        layoutParams = RecyclerView.LayoutParams(MATCH, dp(398)).apply { rightMargin = dp(18); bottomMargin = dp(30) }
+        layoutParams = RecyclerView.LayoutParams(MATCH, dp(386)).apply { rightMargin = dp(18); bottomMargin = dp(28) }
         background = ColorDrawable(Palette.SURFACE)
         roundCorners(dp(22).toFloat())
         foreground = rounded(Color.TRANSPARENT, dp(22).toFloat(), dp(1), 0x55FFFFFF)

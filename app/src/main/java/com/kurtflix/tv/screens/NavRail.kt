@@ -97,7 +97,7 @@ class NavRailView(
         })
         profileTexts.isDuplicateParentStateEnabled = true
         profileBox.addView(profileTexts, linearLp(WRAP, WRAP).margins(l = dp(10), r = dp(10)))
-        addView(profileBox, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(17), t = dp(22)))
+        addView(profileBox, frameLp(WRAP, WRAP, Gravity.TOP or Gravity.START).margins(l = dp(17), t = dp(46)))
 
         // ---- section pill
         pill.orientation = LinearLayout.VERTICAL
@@ -131,7 +131,7 @@ class NavRailView(
             pill.addView(row, linearLp(MATCH, dp(36)).margins(b = dp(2)))
             items[section] = row
         }
-        addView(pill, frameLp(WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START).margins(l = dp(10)))
+        addView(pill, frameLp(WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START).margins(l = dp(10), t = dp(50)))
 
         refreshSelection()
     }
